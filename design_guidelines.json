@@ -1,0 +1,115 @@
+{
+  "project_name": "ZIDSYS",
+  "domain": "zidsys.me",
+  "tagline": "Discover what changed. Understand why. See what's next.",
+  "brand_positioning": "Science & Technology Intelligence Platform",
+  "design_philosophy": "Swiss Broadsheet Editorial meets High-Density Deep Tech Terminal. Clean hairline grids (1px borders), asymmetric tension, zero drop-shadow bloat, high-contrast typography, and purposeful category color tags.",
+  "theme_support": {
+    "mode": "Dual (Light & Dark)",
+    "default": "Dark (Obsidian Editorial)",
+    "dark_mode_vibe": "Deep obsidian (#090A0F) with crisp hairline borders (#1E2638), luminous cyan (#00E5FF) and emerald (#00F5A0) kinetic accents, and intense typographic legibility.",
+    "light_mode_vibe": "Swiss paper (#FAFAFC) with rich charcoal text (#0F172A), crisp 1px borders (#E2E8F0), and high-trust deep navy/cyan accents."
+  },
+  "typography": {
+    "display_font": "Outfit, Clash Display, or Space Grotesk for Section Titles & H1 Headings",
+    "body_font": "Inter or Plus Jakarta Sans for crisp, long-form editorial readability",
+    "technical_kicker_font": "JetBrains Mono or IBM Plex Mono for categories, timestamps, trend tickers, and data badges",
+    "hierarchy": {
+      "hero_h1": "text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-none",
+      "section_h2": "text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight",
+      "article_h3": "text-xl sm:text-2xl font-semibold tracking-normal",
+      "card_title": "text-lg sm:text-xl font-medium tracking-tight",
+      "kicker": "text-xs font-mono uppercase tracking-[0.2em] text-cyan-400 dark:text-cyan-400"
+    }
+  },
+  "colors": {
+    "dark": {
+      "background": "#08090E",
+      "card_bg": "#0D111A",
+      "card_hover": "#131A29",
+      "border": "#1E293B",
+      "border_highlight": "#334155",
+      "text_primary": "#F8FAFC",
+      "text_secondary": "#94A3B8",
+      "text_muted": "#64748B",
+      "accent_cyan": "#00E5FF",
+      "accent_emerald": "#10B981",
+      "accent_violet": "#8B5CF6",
+      "accent_amber": "#F59E0B"
+    },
+    "light": {
+      "background": "#F8FAFC",
+      "card_bg": "#FFFFFF",
+      "card_hover": "#F1F5F9",
+      "border": "#E2E8F0",
+      "border_highlight": "#CBD5E1",
+      "text_primary": "#0F172A",
+      "text_secondary": "#475569",
+      "text_muted": "#94A3B8",
+      "accent_cyan": "#0284C7",
+      "accent_emerald": "#059669",
+      "accent_violet": "#7C3AED",
+      "accent_amber": "#D97706"
+    },
+    "category_colors": {
+      "Quantum & Physics": "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
+      "Artificial Intelligence": "bg-purple-500/10 text-purple-400 border-purple-500/30",
+      "Biotechnology & Health": "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+      "Space & Astronomy": "bg-indigo-500/10 text-indigo-400 border-indigo-500/30",
+      "Energy & Climate": "bg-amber-500/10 text-amber-400 border-amber-500/30",
+      "Neuroscience": "bg-pink-500/10 text-pink-400 border-pink-500/30",
+      "Materials Science": "bg-blue-500/10 text-blue-400 border-blue-500/30",
+      "Robotics & Hardware": "bg-teal-500/10 text-teal-400 border-teal-500/30",
+      "Genomics": "bg-lime-500/10 text-lime-400 border-lime-500/30",
+      "Computing Architecture": "bg-sky-500/10 text-sky-400 border-sky-500/30"
+    }
+  },
+  "layout_and_grids": {
+    "header": "Sticky navbar with high backdrop-blur (backdrop-blur-xl bg-background/80), z-50, border-b border-border, featuring live search quick bar, category navigation, theme toggle, and Admin trigger link.",
+    "hero_section": "Asymmetric Swiss grid. Left 8 cols: Massive Hero Featured Discovery with high-res scientific visual, category badge, key takeaway quote, and 'Why It Matters' badge. Right 4 cols: Live Science Wire ticker & key metrics.",
+    "bento_grid": "Mode A Tetris Grid with Hairline rules (1px borders, offset alignments, no card dropshadows). Uses gap-px bg-border pattern to create crisp editorial separators.",
+    "process_flow": "From Research to Technology pipeline visualization: Research -> Discovery -> Technology -> Application -> Impact with horizontal kinetic pulse connectors.",
+    "article_detail": "Structured intelligence document: Quick Specs summary box, TL;DR, What Happened, Why It Matters, The Science Deep Dive, What Comes Next, Limitations & Risks, and Verified Sources/Original Citations card."
+  },
+  "image_urls": {
+    "hero_quantum": "https://images.unsplash.com/photo-1597207837475-ea1f19435b50?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2Mzl8MHwxfHNlYXJjaHwxfHxxdWFudHVtJTIwY29tcHV0aW5nJTIwcmVzZWFyY2glMjBsYWJvcmF0b3J5JTIwdGVjaG5vbG9neXxlbnwwfHx8fDE3ODk0MTk2MzR8MA&ixlib=rb-4.1.0&q=85",
+    "lab_scientists": "https://images.unsplash.com/photo-1766297247924-6638d54e7c89?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2Mzl8MHwxfHNlYXJjaHwyfHxxdWFudHVtJTIwY29tcHV0aW5nJTIwcmVzZWFyY2glMjBsYWJvcmF0b3J5JTIwdGVjaG5vbG9neXxlbnwwfHx8fDE3ODk0MTk2MzR8MA&ixlib=rb-4.1.0&q=85",
+    "ai_microchip": "https://images.unsplash.com/photo-1697577418970-95d99b5a55cf?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwxfHxhcnRpZmljaWFsJTIwaW50ZWxsaWdlbmNlJTIwbWljcm9jaGlwJTIwbmV1cmFsJTIwbmV0d29ya3xlbnwwfHx8fDE3ODk0MTk2NDN8MA&ixlib=rb-4.1.0&q=85",
+    "neural_network": "https://images.unsplash.com/photo-1674027444485-cec3da58eef4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwyfHxhcnRpZmljaWFsJTIwaW50ZWxsaWdlbmNlJTIwbWljcm9jaGlwJTIwbmV1cmFsJTIwbmV0d29ya3xlbnwwfHx8fDE3ODk0MTk2NDN8MA&ixlib=rb-4.1.0&q=85",
+    "space_nebula": "https://images.unsplash.com/photo-1462332420958-a05d1e002413?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwxfHxzcGFjZSUyMGV4cGxvcmF0aW9uJTIwdGVsZXNjb3BlJTIwbmVidWxhJTIwYXN0cm9ub215fGVufDB8fHx8MTc4OTQxOTY0M3ww&ixlib=rb-4.1.0&q=85",
+    "galaxy_cluster": "https://images.unsplash.com/photo-1610296669228-602fa827fc1f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwzfHxzcGFjZSUyMGV4cGxvcmF0aW9uJTIwdGVsZXNjb3BlJTIwbmVidWxhJTIwYXN0cm9ub215fGVufDB8fHx8MTc4OTQxOTY0M3ww&ixlib=rb-4.1.0&q=85"
+  },
+  "testing_and_data_testids": {
+    "nav_logo": "data-testid=\"nav-logo\"",
+    "nav_link_home": "data-testid=\"nav-link-home\"",
+    "nav_link_latest": "data-testid=\"nav-link-latest\"",
+    "nav_link_discoveries": "data-testid=\"nav-link-discoveries\"",
+    "nav_link_explained": "data-testid=\"nav-link-explained\"",
+    "nav_link_trending": "data-testid=\"nav-link-trending\"",
+    "nav_link_topics": "data-testid=\"nav-link-topics\"",
+    "nav_link_sources": "data-testid=\"nav-link-sources\"",
+    "nav_link_about": "data-testid=\"nav-link-about\"",
+    "nav_link_contact": "data-testid=\"nav-link-contact\"",
+    "nav_link_admin": "data-testid=\"nav-link-admin\"",
+    "theme_toggle": "data-testid=\"theme-toggle-button\"",
+    "search_input": "data-testid=\"search-input-field\"",
+    "hero_article_card": "data-testid=\"hero-article-card\"",
+    "science_radar_widget": "data-testid=\"science-radar-widget\"",
+    "category_filter_button": "data-testid=\"category-filter-button\"",
+    "article_card": "data-testid=\"article-card\"",
+    "article_tldr_section": "data-testid=\"article-tldr-section\"",
+    "article_source_link": "data-testid=\"article-source-link\"",
+    "newsletter_form": "data-testid=\"newsletter-subscription-form\"",
+    "contact_form": "data-testid=\"contact-submit-form\"",
+    "admin_login_btn": "data-testid=\"admin-login-button\"",
+    "admin_dashboard_stats": "data-testid=\"admin-dashboard-stats\""
+  },
+  "instructions_to_main_agent": [
+    "Build ZIDSYS with high density, clear editorial typography, and rapid filtering.",
+    "Implement Lucide React icons for category badges and trends.",
+    "Support dark and light modes cleanly using Tailwind class strategy ('dark').",
+    "Ensure all interactive buttons, forms, and key cards have explicitly assigned data-testid attributes.",
+    "Never rely on transparent dropdowns or unstyled borders.",
+    "Follow the structured article section breakdown for every discovery: TL;DR, What Happened, Why It Matters, The Science, What Comes Next, Limitations."
+  ]
+}

@@ -1,0 +1,478 @@
+from dotenv import load_dotenv
+from pathlib import Path
+import os
+
+ROOT_DIR = Path(__file__).parent
+load_dotenv(ROOT_DIR / '.env')
+
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Depends, Response
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+import logging
+from pydantic import BaseModel, EmailStr, Field
+from typing import List, Optional
+from datetime import datetime, timezone
+import uuid
+
+from auth import (
+    hash_password, verify_password, create_access_token,
+    make_get_current_user, make_require_admin, seed_admin,
+)
+from seed_data import seed_content
+
+mongo_url = os.environ['MONGO_URL']
+client = AsyncIOMotorClient(mongo_url)
+db = client[os.environ['DB_NAME']]
+
+app = FastAPI(title="ZIDSYS API")
+api = APIRouter(prefix="/api")
+
+get_current_user = make_get_current_user(db)
+require_admin = make_require_admin(get_current_user)
+
+PUBLIC_FIELDS = {"_id": 0}
+
+
+# ------------------- Models -------------------
+class LoginInput(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class NewsletterInput(BaseModel):
+    email: EmailStr
+
+
+class ContactInput(BaseModel):
+    name: str
+    email: EmailStr
+    reason: str
+    message: str
+    company: Optional[str] = ""  # honeypot
+
+
+class ArticleInput(BaseModel):
+    title: str
+    slug: Optional[str] = None
+    subtitle: str = ""
+    summary: str = ""
+    tldr: str = ""
+    content: dict = Field(default_factory=dict)
+    category_slug: str
+    category_name: str = ""
+    source_name: str = ""
+    source_url: str = ""
+    image_url: str = ""
+    authors: List[str] = Field(default_factory=list)
+    topics: List[str] = Field(default_factory=list)
+    reading_time: int = 5
+    status: str = "draft"
+    is_featured: bool = False
+    is_explained: bool = False
+
+
+class SourceInput(BaseModel):
+    name: str
+    website: str = ""
+    rss_url: str = ""
+    api_url: str = ""
+    category: str = ""
+    active: bool = True
+    reliability_score: int = 80
+
+
+class CategoryInput(BaseModel):
+    name: str
+    slug: str
+    description: str = ""
+    icon: str = "Atom"
+    accent: str = "cyan"
+
+
+def slugify(text: str) -> str:
+    return "".join(c if c.isalnum() or c == " " else "" for c in text.lower()).strip().replace(" ", "-")
+
+
+# ------------------- Public: taxonomy -------------------
+@api.get("/")
+async def root():
+    return {"platform": "ZIDSYS", "tagline": "Discover what changed. Understand why. See what's next."}
+
+
+@api.get("/categories")
+async def get_categories():
+    cats = await db.categories.find({}, PUBLIC_FIELDS).sort("order", 1).to_list(100)
+    for c in cats:
+        c["article_count"] = await db.articles.count_documents(
+            {"category_slug": c["slug"], "status": "published"})
+    return cats
+
+
+@api.get("/categories/{slug}")
+async def get_category(slug: str):
+    cat = await db.categories.find_one({"slug": slug}, PUBLIC_FIELDS)
+    if not cat:
+        raise HTTPException(404, "Category not found")
+    cat["article_count"] = await db.articles.count_documents(
+        {"category_slug": slug, "status": "published"})
+    return cat
+
+
+@api.get("/topics")
+async def get_topics():
+    return await db.topics.find({}, PUBLIC_FIELDS).sort("name", 1).to_list(200)
+
+
+@api.get("/trends")
+async def get_trends():
+    return await db.trends.find({}, PUBLIC_FIELDS).sort("rank", 1).to_list(100)
+
+
+@api.get("/sources")
+async def get_sources():
+    return await db.sources.find({}, PUBLIC_FIELDS).sort("reliability_score", -1).to_list(200)
+
+
+# ------------------- Public: articles -------------------
+@api.get("/articles")
+async def list_articles(
+    category: Optional[str] = None,
+    topic: Optional[str] = None,
+    source: Optional[str] = None,
+    section: Optional[str] = None,  # latest | discoveries | explained
+    featured: Optional[bool] = None,
+    q: Optional[str] = None,
+    limit: int = 24,
+    skip: int = 0,
+    sort: str = "published_at",
+):
+    query = {"status": "published"}
+    if category:
+        query["category_slug"] = category
+    if topic:
+        query["topics"] = topic
+    if source:
+        query["source_name"] = source
+    if featured is not None:
+        query["is_featured"] = featured
+    if section == "explained":
+        query["is_explained"] = True
+    elif section in ("latest", "discoveries"):
+        query["is_explained"] = False
+    if q:
+        query["$or"] = [
+            {"title": {"$regex": q, "$options": "i"}},
+            {"summary": {"$regex": q, "$options": "i"}},
+            {"category_name": {"$regex": q, "$options": "i"}},
+            {"topics": {"$regex": q, "$options": "i"}},
+            {"authors": {"$regex": q, "$options": "i"}},
+            {"source_name": {"$regex": q, "$options": "i"}},
+        ]
+    sort_field = "trend_score" if sort == "trend_score" else "published_at"
+    cursor = db.articles.find(query, PUBLIC_FIELDS).sort(sort_field, -1).skip(skip).limit(limit)
+    items = await cursor.to_list(limit)
+    total = await db.articles.count_documents(query)
+    return {"items": items, "total": total}
+
+
+@api.get("/articles/featured")
+async def featured_article():
+    art = await db.articles.find_one(
+        {"status": "published", "is_featured": True}, PUBLIC_FIELDS,
+        sort=[("published_at", -1)])
+    if not art:
+        art = await db.articles.find_one(
+            {"status": "published", "is_explained": False}, PUBLIC_FIELDS,
+            sort=[("published_at", -1)])
+    return art
+
+
+@api.get("/articles/{slug}")
+async def get_article(slug: str):
+    art = await db.articles.find_one({"slug": slug, "status": "published"}, PUBLIC_FIELDS)
+    if not art:
+        raise HTTPException(404, "Article not found")
+    return art
+
+
+@api.get("/articles/{slug}/related")
+async def related_articles(slug: str):
+    art = await db.articles.find_one({"slug": slug}, PUBLIC_FIELDS)
+    if not art:
+        raise HTTPException(404, "Article not found")
+    related = await db.articles.find(
+        {"slug": {"$ne": slug}, "status": "published", "category_slug": art["category_slug"]},
+        PUBLIC_FIELDS).sort("published_at", -1).limit(3).to_list(3)
+    return related
+
+
+@api.get("/search")
+async def search(q: str = "", category: Optional[str] = None,
+                 topic: Optional[str] = None, source: Optional[str] = None):
+    return await list_articles(category=category, topic=topic, source=source, q=q, limit=50)
+
+
+# ------------------- Public: forms -------------------
+@api.post("/newsletter")
+async def subscribe(inp: NewsletterInput):
+    email = inp.email.lower()
+    existing = await db.newsletter_subscribers.find_one({"email": email})
+    if existing:
+        return {"message": "You're already subscribed.", "already": True}
+    await db.newsletter_subscribers.insert_one({
+        "id": str(uuid.uuid4()), "email": email,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return {"message": "Subscribed. Welcome to ZIDSYS.", "already": False}
+
+
+@api.post("/contact")
+async def contact(inp: ContactInput):
+    if inp.company:  # honeypot filled -> bot
+        return {"message": "Message received."}
+    await db.contact_messages.insert_one({
+        "id": str(uuid.uuid4()), "name": inp.name, "email": inp.email.lower(),
+        "reason": inp.reason, "message": inp.message, "status": "new",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return {"message": "Message sent. We'll get back to you soon."}
+
+
+# ------------------- Auth -------------------
+@api.post("/auth/login")
+async def login(inp: LoginInput, response: Response):
+    email = inp.email.lower()
+    user = await db.users.find_one({"email": email})
+    if not user or not verify_password(inp.password, user["password_hash"]):
+        raise HTTPException(401, "Invalid email or password")
+    token = create_access_token(str(user["_id"]), email)
+    response.set_cookie("access_token", token, httponly=True, secure=True,
+                        samesite="none", max_age=43200, path="/")
+    return {"token": token, "user": {"email": email, "name": user.get("name"), "role": user.get("role")}}
+
+
+@api.get("/auth/me")
+async def me(request: Request):
+    user = await get_current_user(request)
+    return {"email": user["email"], "name": user.get("name"), "role": user.get("role")}
+
+
+@api.post("/auth/logout")
+async def logout(response: Response):
+    response.delete_cookie("access_token", path="/")
+    return {"message": "Logged out"}
+
+
+# ------------------- Admin -------------------
+@api.get("/admin/stats")
+async def admin_stats(admin=Depends(require_admin)):
+    today = datetime.now(timezone.utc).date().isoformat()
+    total = await db.articles.count_documents({})
+    published = await db.articles.count_documents({"status": "published"})
+    pending = await db.articles.count_documents({"status": "pending"})
+    rejected = await db.articles.count_documents({"status": "rejected"})
+    today_count = await db.articles.count_documents({"created_at": {"$gte": today}})
+    active_sources = await db.sources.count_documents({"active": True})
+    source_errors = await db.sources.count_documents({"active": False})
+    trending = await db.trends.count_documents({})
+    subs = await db.newsletter_subscribers.count_documents({})
+    msgs = await db.contact_messages.count_documents({})
+    new_msgs = await db.contact_messages.count_documents({"status": "new"})
+    return {
+        "total_articles": total, "articles_today": today_count, "published": published,
+        "pending_review": pending, "rejected": rejected, "active_sources": active_sources,
+        "source_errors": source_errors, "trending_topics": trending,
+        "newsletter_subscribers": subs, "contact_messages": msgs, "new_messages": new_msgs,
+    }
+
+
+@api.get("/admin/articles")
+async def admin_list_articles(status: Optional[str] = None, admin=Depends(require_admin)):
+    query = {} if not status else {"status": status}
+    return await db.articles.find(query, PUBLIC_FIELDS).sort("created_at", -1).to_list(500)
+
+
+@api.post("/admin/articles")
+async def admin_create_article(inp: ArticleInput, admin=Depends(require_admin)):
+    now = datetime.now(timezone.utc).isoformat()
+    slug = inp.slug or slugify(inp.title)
+    if await db.articles.find_one({"slug": slug}):
+        slug = f"{slug}-{str(uuid.uuid4())[:6]}"
+    cat = await db.categories.find_one({"slug": inp.category_slug})
+    doc = inp.model_dump()
+    doc.update({
+        "id": slug, "slug": slug,
+        "category_name": inp.category_name or (cat["name"] if cat else ""),
+        "published_at": now, "discovered_at": now, "created_at": now, "updated_at": now,
+        "relevance_score": 70, "scientific_importance": 60, "novelty_score": 50,
+        "trend_score": 50, "is_demo": False,
+    })
+    await db.articles.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api.put("/admin/articles/{slug}")
+async def admin_update_article(slug: str, inp: ArticleInput, admin=Depends(require_admin)):
+    data = inp.model_dump()
+    data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    data.pop("slug", None)
+    res = await db.articles.update_one({"slug": slug}, {"$set": data})
+    if res.matched_count == 0:
+        raise HTTPException(404, "Article not found")
+    return await db.articles.find_one({"slug": slug}, PUBLIC_FIELDS)
+
+
+@api.patch("/admin/articles/{slug}/action")
+async def admin_article_action(slug: str, action: str, admin=Depends(require_admin)):
+    mapping = {
+        "publish": {"status": "published"}, "unpublish": {"status": "draft"},
+        "approve": {"status": "published"}, "reject": {"status": "rejected"},
+        "feature": {"is_featured": True}, "unfeature": {"is_featured": False},
+    }
+    if action not in mapping:
+        raise HTTPException(400, "Unknown action")
+    update = {**mapping[action], "updated_at": datetime.now(timezone.utc).isoformat()}
+    if action == "feature":
+        await db.articles.update_many({}, {"$set": {"is_featured": False}})
+    res = await db.articles.update_one({"slug": slug}, {"$set": update})
+    if res.matched_count == 0:
+        raise HTTPException(404, "Article not found")
+    return {"message": f"Article {action}ed", "slug": slug}
+
+
+@api.delete("/admin/articles/{slug}")
+async def admin_delete_article(slug: str, admin=Depends(require_admin)):
+    res = await db.articles.delete_one({"slug": slug})
+    if res.deleted_count == 0:
+        raise HTTPException(404, "Article not found")
+    return {"message": "Deleted"}
+
+
+@api.get("/admin/sources")
+async def admin_list_sources(admin=Depends(require_admin)):
+    return await db.sources.find({}, PUBLIC_FIELDS).sort("name", 1).to_list(200)
+
+
+@api.post("/admin/sources")
+async def admin_create_source(inp: SourceInput, admin=Depends(require_admin)):
+    now = datetime.now(timezone.utc).isoformat()
+    doc = inp.model_dump()
+    doc.update({"id": slugify(inp.name), "last_checked": now, "created_at": now})
+    await db.sources.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api.patch("/admin/sources/{sid}/toggle")
+async def admin_toggle_source(sid: str, admin=Depends(require_admin)):
+    src = await db.sources.find_one({"id": sid})
+    if not src:
+        raise HTTPException(404, "Source not found")
+    await db.sources.update_one({"id": sid}, {"$set": {"active": not src.get("active", True)}})
+    return {"message": "Toggled", "active": not src.get("active", True)}
+
+
+@api.delete("/admin/sources/{sid}")
+async def admin_delete_source(sid: str, admin=Depends(require_admin)):
+    await db.sources.delete_one({"id": sid})
+    return {"message": "Deleted"}
+
+
+@api.get("/admin/categories")
+async def admin_list_categories(admin=Depends(require_admin)):
+    return await db.categories.find({}, PUBLIC_FIELDS).sort("order", 1).to_list(100)
+
+
+@api.post("/admin/categories")
+async def admin_create_category(inp: CategoryInput, admin=Depends(require_admin)):
+    if await db.categories.find_one({"slug": inp.slug}):
+        raise HTTPException(400, "Category slug already exists")
+    count = await db.categories.count_documents({})
+    doc = inp.model_dump()
+    doc.update({"id": inp.slug, "order": count, "created_at": datetime.now(timezone.utc).isoformat()})
+    await db.categories.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api.delete("/admin/categories/{slug}")
+async def admin_delete_category(slug: str, admin=Depends(require_admin)):
+    await db.categories.delete_one({"slug": slug})
+    return {"message": "Deleted"}
+
+
+@api.get("/admin/topics")
+async def admin_list_topics(admin=Depends(require_admin)):
+    return await db.topics.find({}, PUBLIC_FIELDS).sort("name", 1).to_list(200)
+
+
+@api.post("/admin/topics")
+async def admin_create_topic(name: str, admin=Depends(require_admin)):
+    slug = slugify(name)
+    if await db.topics.find_one({"slug": slug}):
+        raise HTTPException(400, "Topic exists")
+    doc = {"id": slug, "name": name, "slug": slug,
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.topics.insert_one(doc)
+    return {"message": "Created", "slug": slug}
+
+
+@api.delete("/admin/topics/{slug}")
+async def admin_delete_topic(slug: str, admin=Depends(require_admin)):
+    await db.topics.delete_one({"slug": slug})
+    return {"message": "Deleted"}
+
+
+@api.get("/admin/trends")
+async def admin_list_trends(admin=Depends(require_admin)):
+    return await db.trends.find({}, PUBLIC_FIELDS).sort("rank", 1).to_list(100)
+
+
+@api.delete("/admin/trends/{tid}")
+async def admin_delete_trend(tid: str, admin=Depends(require_admin)):
+    await db.trends.delete_one({"id": tid})
+    return {"message": "Deleted"}
+
+
+@api.get("/admin/newsletter")
+async def admin_newsletter(admin=Depends(require_admin)):
+    return await db.newsletter_subscribers.find({}, PUBLIC_FIELDS).sort("created_at", -1).to_list(1000)
+
+
+@api.get("/admin/contact-messages")
+async def admin_contact_messages(admin=Depends(require_admin)):
+    return await db.contact_messages.find({}, PUBLIC_FIELDS).sort("created_at", -1).to_list(1000)
+
+
+@api.patch("/admin/contact-messages/{mid}/read")
+async def admin_mark_read(mid: str, admin=Depends(require_admin)):
+    await db.contact_messages.update_one({"id": mid}, {"$set": {"status": "read"}})
+    return {"message": "Marked read"}
+
+
+app.include_router(api)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("zidsys")
+
+
+@app.on_event("startup")
+async def startup():
+    await db.users.create_index("email", unique=True)
+    await seed_admin(db)
+    await seed_content(db)
+    logger.info("ZIDSYS startup complete")
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    client.close()

@@ -1,0 +1,23 @@
+{
+  "summary": "Iteration 4 validation of SEO Rich Data (JSON-LD, canonical, OG/Twitter meta, dynamic sitemap) and expanded feed sources. Backend: 7/7 pytest passed in /app/backend/tests/test_seo_sitemap_sources.py. GET /api/sitemap.xml returns application/xml with valid <urlset> containing all 9 static pages, all category URLs (/science/<slug>), and article URLs (/discoveries/... and /explained/...) — all prefixed with https://zidsys.me (SITE_URL). Article <url> entries include <lastmod> in YYYY-MM-DD format. GET /api/sources returns 17 sources including all 6 expected new feeds (arXiv Astrophysics, arXiv Materials, arXiv Quantitative Biology, ScienceDaily, Phys.org, New Scientist) each active=true, kind=rss, auto_publish=false, with populated rss_url. Quanta Magazine now active with rss_url. No _id leak. Frontend (Playwright, live preview URL): (1) Home /: #zidsys-jsonld @graph contains Organization + WebSite (WebSite.potentialAction is SearchAction), canonical=https://zidsys.me/. (2) Category /science/physics: #zidsys-jsonld @graph contains CollectionPage + BreadcrumbList, canonical=https://zidsys.me/science/physics, title='Physics — ZIDSYS'. (3) Article /discoveries/room-temperature-quantum-coherence-record: title ends with '— ZIDSYS', canonical=https://zidsys.me/discoveries/room-temperature-quantum-coherence-record, meta og:type=article, og:image populated, twitter:card=summary_large_image, og:title present; #zidsys-jsonld @graph has NewsArticle (headline/datePublished/publisher/mainEntityOfPage all present) + BreadcrumbList. (4) Static baseline: served HTML contains a raw <script type='application/ld+json'> with Organization + WebSite before JS runs (verified via curl after frontend restart). Zero JS console errors across all three page loads. Regression: article, home, category pages all render correctly.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_seo_sitemap_sources.py",
+    "/app/test_reports/pytest/iter4.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "seo.js setJsonLd overwrites textContent of a single #zidsys-jsonld script — this coexists cleanly with the static baseline ld+json in index.html (which has no id) so crawlers see both. Good.",
+    "server.py /api/sitemap.xml correctly uses SITE_URL env with rstrip('/'). Uses PUBLIC_FIELDS projection so no _id leak. XML manually assembled (no escaping of URLs); safe here because slugs are already URL-safe, but consider xml.etree.ElementTree for robustness if user-generated slugs are ever introduced.",
+    "public/index.html changes to static ld+json require frontend restart (CRA does not hot-reload public/). Encountered during test — restarted supervisor once; not a bug but a deployment note.",
+    "sitemap includes both /discoveries/{slug} and /explained/{slug} paths correctly based on is_explained flag."
+  ],
+  "updated_files": ["/app/backend/tests/test_seo_sitemap_sources.py (new)"],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "100% (4/4 SEO scenarios)"},
+  "test_credentials": "not required for these public tests",
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "SEO regression tests at /app/backend/tests/test_seo_sitemap_sources.py. Run: `cd /app/backend && pytest tests/test_seo_sitemap_sources.py -o addopts='' -v`. NOTE: If /app/frontend/public/index.html is modified, restart frontend (`sudo supervisorctl restart frontend`) before checking baseline ld+json in served HTML — CRA does not hot-reload public/. Dynamic JSON-LD via /app/frontend/src/lib/seo.js is injected into <script id='zidsys-jsonld'> and coexists with the static ld+json (which has no id)."
+}

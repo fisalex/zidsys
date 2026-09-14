@@ -58,11 +58,18 @@ with AI summaries, support light/dark mode, be mobile-first, SEO-first, and incl
 - **More Sources — arXiv + PubMed APIs**: `_fetch_rss` handles Atom incl. the arXiv API; `_fetch_pubmed` uses NCBI E-utilities (esearch + esummary). Sources dispatch on `kind`. Added arXiv (quant-ph), arXiv (AI / cs.AI), and PubMed (CRISPR/genomics/neuroscience) — all route to review (auto_publish off).
 - Verified: full run 9 sources / 12 created / 0 errors; arXiv+PubMed produce pending articles; editor + trends 100% (iteration_3.json).
 
+## Implemented — SEO Rich Data & Expanded Feeds (2026-06-14, phase 4)
+- **JSON-LD structured data** (`lib/seo.js`): NewsArticle + BreadcrumbList on articles, CollectionPage + Breadcrumb on category pages, Organization + WebSite (with SearchAction) on home; static Organization+WebSite JSON-LD baked into `index.html` for crawlers without JS.
+- **Rich meta**: dynamic canonical link, Open Graph, and Twitter Card tags per page (canonical/sitemap use production domain via SITE_URL=https://zidsys.me).
+- **Dynamic sitemap**: `GET /api/sitemap.xml` generates static pages + all category URLs + every published article (with lastmod); robots.txt references it.
+- **Expanded coverage**: added arXiv Astrophysics / Materials / Quantitative Biology, plus ScienceDaily, Phys.org, New Scientist journal/news feeds, and activated Quanta Magazine — 17 sources total, all routed to review.
+- Verified 100% (iteration_4.json): 7/7 backend + 4/4 SEO DOM scenarios, feeds parse, sitemap 73 URLs.
+
 ## Backlog / Remaining (prioritized)
 - P2: Real email delivery for newsletter/contact (Resend/SendGrid) to info@zidsys.me
 - P2: Smart per-article image fetching/generation (currently source default image)
-- P2: JSON-LD structured data + SSR/prerender for SEO
-- P3: Saved articles / user accounts; add more RSS/API sources; per-source ingestion schedules
+- P2: True SSR/edge prerender for crawlers (current SEO is client JSON-LD + static baseline + sitemap)
+- P3: Saved articles / user accounts; per-source ingestion schedules; XML-escape sitemap if user-generated slugs are introduced
 
 ## Notes
 - Admin: admin@zidsys.me / ZidsysAdmin2026! (see /app/memory/test_credentials.md)

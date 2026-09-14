@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { fetchJSON } from "@/lib/api";
 import { setMeta, accentFor, timeAgo, articlePath } from "@/lib/format";
+import { setSeo, setJsonLd, articleJsonLd } from "@/lib/seo";
 import { CategoryBadge, ArticleCard } from "@/components/ArticleCard";
 import { Loading, Empty } from "@/components/States";
 import { Clock, Calendar, ExternalLink, ChevronLeft, Zap, AlertTriangle, FlaskConical, ArrowRight, Sparkles, Lightbulb } from "lucide-react";
@@ -20,7 +21,19 @@ export default function ArticlePage() {
   const { data: article, isLoading, isError } = useQuery({ queryKey: ["article", slug], queryFn: () => fetchJSON(`/articles/${slug}`) });
   const { data: related } = useQuery({ queryKey: ["related", slug], queryFn: () => fetchJSON(`/articles/${slug}/related`), enabled: !!slug });
 
-  useEffect(() => { if (article) setMeta(article.title, article.summary); window.scrollTo(0, 0); }, [article, slug]);
+  useEffect(() => {
+    if (article) {
+      setSeo({
+        title: article.title,
+        description: article.summary,
+        path: articlePath(article),
+        image: article.image_url,
+        type: "article",
+      });
+      setJsonLd(articleJsonLd(article));
+    }
+    window.scrollTo(0, 0);
+  }, [article, slug]);
 
   if (isLoading) return <Loading />;
   if (isError || !article) return <div className="zid-container py-24"><Empty label="Article not found." /></div>;

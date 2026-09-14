@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { fetchJSON } from "@/lib/api";
 import { accentFor, timeAgo, articlePath, categoryIcon, setMeta } from "@/lib/format";
+import { setSeo, setJsonLd, homeJsonLd } from "@/lib/seo";
 import { SectionHeader } from "@/components/SectionHeader";
 import { ArticleCard, ArticleRow, CategoryBadge } from "@/components/ArticleCard";
 import { ScienceRadar } from "@/components/ScienceRadar";
@@ -19,7 +20,10 @@ const FLOW = [
 ];
 
 export default function Home() {
-  useEffect(() => setMeta("", "ZIDSYS — discover important science, understand it quickly and explore what comes next."), []);
+  useEffect(() => {
+    setSeo({ title: "", description: "ZIDSYS — discover important science, understand it quickly and explore what comes next.", path: "/" });
+    setJsonLd(homeJsonLd());
+  }, []);
 
   const { data: featured } = useQuery({ queryKey: ["featured"], queryFn: () => fetchJSON("/articles/featured") });
   const { data: latest } = useQuery({ queryKey: ["latest"], queryFn: () => fetchJSON("/articles", { section: "latest", limit: 7 }) });

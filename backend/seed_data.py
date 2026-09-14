@@ -520,6 +520,43 @@ async def seed_content(db):
             "last_checked": now.isoformat(), "created_at": now.isoformat(),
         })
 
+    # Expanded coverage: more arXiv categories + journal/news feeds (idempotent by name)
+    space_img = IMG["space_1"]
+    mat_img = IMG["mat_1"]
+    default_img2 = "https://images.unsplash.com/photo-1451187580459-43490279c0fa?crop=entropy&cs=srgb&fm=jpg&q=85&w=1600"
+    EXTRA_FEEDS = [
+        ("arXiv (Astrophysics)", "arxiv-astro",
+         "http://export.arxiv.org/api/query?search_query=cat:astro-ph.GA&start=0&max_results=4&sortBy=submittedDate&sortOrder=descending",
+         "Space", 88, space_img, "arxiv"),
+        ("arXiv (Materials)", "arxiv-materials",
+         "http://export.arxiv.org/api/query?search_query=cat:cond-mat.mtrl-sci&start=0&max_results=4&sortBy=submittedDate&sortOrder=descending",
+         "Materials", 88, mat_img, "arxiv"),
+        ("arXiv (Quantitative Biology)", "arxiv-qbio",
+         "http://export.arxiv.org/api/query?search_query=cat:q-bio&start=0&max_results=4&sortBy=submittedDate&sortOrder=descending",
+         "Life Science", 88, life_img, "arxiv"),
+        ("ScienceDaily", "sciencedaily",
+         "https://www.sciencedaily.com/rss/top/science.xml", "Physics", 86, default_img2, "arxiv"),
+        ("Phys.org", "phys-org",
+         "https://phys.org/rss-feed/", "Physics", 86, IMG["physics_2"], "arxiv"),
+        ("New Scientist", "new-scientist",
+         "https://www.newscientist.com/feed/home/", "Life Science", 85, default_img2, "arxiv"),
+    ]
+    for name, sid, rss, cat, rel, img, kind in EXTRA_FEEDS:
+        if await db.sources.find_one({"name": name}) is None:
+            await db.sources.insert_one({
+                "id": sid, "name": name, "website": rss.split("/rss")[0].split("/api")[0],
+                "kind": "rss", "rss_url": rss, "api_url": "", "category": cat,
+                "active": True, "auto_publish": False, "reliability_score": rel,
+                "default_image": img, "last_error": "",
+                "last_checked": now.isoformat(), "created_at": now.isoformat(),
+            })
+
+    # Activate Quanta with a working feed
+    await db.sources.update_one({"name": "Quanta Magazine"}, {"$set": {
+        "kind": "rss", "rss_url": "https://api.quantamagazine.org/feed/",
+        "active": True, "auto_publish": False, "default_image": IMG["physics_2"],
+    }})
+
     if await db.topics.count_documents({}) == 0:
         docs = [{"id": t.lower().replace(" ", "-"), "name": t,
                  "slug": t.lower().replace(" ", "-"), "created_at": now.isoformat()} for t in TOPICS]

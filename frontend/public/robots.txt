@@ -3,3 +3,4 @@ Allow: /
 Disallow: /admin
 
 Sitemap: https://zidsys.me/sitemap.xml
+Sitemap: https://zidsys.me/api/sitemap.xml

@@ -106,6 +106,33 @@ async def root():
     return {"platform": "ZIDSYS", "tagline": "Discover what changed. Understand why. See what's next."}
 
 
+@api.get("/sitemap.xml")
+async def sitemap():
+    from fastapi import Response
+    base = os.environ.get("SITE_URL", "https://zidsys.me").rstrip("/")
+    static = ["/", "/latest", "/discoveries", "/explained", "/trending", "/topics", "/sources", "/about", "/contact"]
+    cats = await db.categories.find({}, {"_id": 0, "slug": 1}).to_list(100)
+    arts = await db.articles.find(
+        {"status": "published"}, {"_id": 0, "slug": 1, "is_explained": 1, "updated_at": 1}).to_list(3000)
+    rows = []
+    for p in static:
+        rows.append((f"{base}{p}", None, "0.8"))
+    for c in cats:
+        rows.append((f"{base}/science/{c['slug']}", None, "0.7"))
+    for a in arts:
+        path = f"/explained/{a['slug']}" if a.get("is_explained") else f"/discoveries/{a['slug']}"
+        lastmod = (a.get("updated_at") or "")[:10] or None
+        rows.append((f"{base}{path}", lastmod, "0.6"))
+    parts = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, lastmod, pr in rows:
+        parts.append("<url><loc>" + loc + "</loc>" +
+                     (f"<lastmod>{lastmod}</lastmod>" if lastmod else "") +
+                     f"<priority>{pr}</priority></url>")
+    parts.append("</urlset>")
+    return Response(content="\n".join(parts), media_type="application/xml")
+
+
 @api.get("/categories")
 async def get_categories():
     cats = await db.categories.find({}, PUBLIC_FIELDS).sort("order", 1).to_list(100)

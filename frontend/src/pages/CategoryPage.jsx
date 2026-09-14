@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { fetchJSON } from "@/lib/api";
 import { setMeta, categoryIcon, accentFor } from "@/lib/format";
+import { setSeo, setJsonLd, categoryJsonLd } from "@/lib/seo";
 import { ArticleCard } from "@/components/ArticleCard";
 import { CardGridSkeleton, Empty } from "@/components/States";
 import { ChevronLeft } from "lucide-react";
@@ -13,7 +14,12 @@ export default function CategoryPage() {
   const { data, isLoading } = useQuery({ queryKey: ["cat-articles", slug], queryFn: () => fetchJSON("/articles", { category: slug, limit: 40 }) });
   const items = data?.items || [];
 
-  useEffect(() => { if (category) setMeta(category.name, category.description); }, [category]);
+  useEffect(() => {
+    if (category) {
+      setSeo({ title: category.name, description: category.description, path: `/science/${slug}` });
+      setJsonLd(categoryJsonLd(category));
+    }
+  }, [category, slug]);
 
   const Icon = categoryIcon(slug);
   const accent = accentFor(slug);

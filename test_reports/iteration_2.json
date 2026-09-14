@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 2: Validated new LOW-MAINTENANCE AUTOMATED CONTENT INGESTION pipeline. Backend: 10/10 pytest tests passed in /app/backend/tests/test_ingestion.py (auth guard on ingest endpoints, POST /admin/ingest/run returns immediately with 'started' message, GET /admin/ingest/runs returns runs with all required fields (trigger, started_at, finished_at, fetched, created, skipped, sources_processed, error_count, errors[]), /admin/stats includes auto_ingested + last_ingestion, PATCH /admin/sources/{sid}/auto-publish toggles and returns {auto_publish}, GET /admin/articles?status=pending filters correctly, PATCH .../action?action=approve|reject transitions status, ingested articles have is_demo=false, auto_ingested=true, source_url starting http, source_name, AI content object (what_happened/why_it_matters/the_science/what_comes_next/limitations) and topics[], pending articles NOT exposed on public GET /api/articles/{slug} (404). DEDUPE verified: a second manual run fetched 28, skipped 27, created 1 (the one previously-failed NASA item) — dedupe-before-AI works. Feed failures isolated: CERN 'no entries/unreachable' recorded in errors[] but run still finished with sources_processed=8. Frontend: Admin login OK, Overview shows 'Autonomous ingestion active' banner + admin-dashboard-stats. Ingestion tab: admin-run-ingestion-button + 2 ingest-run-row entries; clicking Run ingestion now triggered a new run visible in the list (just now · 1 created · 27 skipped · 28 fetched · 8 sources). Articles view: admin-filter-all/pending/published/rejected chips all present; pending list shows AI-ingested rows with Approve/Reject controls. Sources view: source-autopublish-toggle flips text 'auto-publish' <-> 'review'. Regression: iteration_1 suite (23 tests) still relevant.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/admin/ingest/runs", "issue": "pytest.mark.slow used but not registered in pytest.ini (warning only, non-blocking)"},
+      {"endpoint": "ingest.py", "issue": "CERN feed reports 'no entries / unreachable' consistently — likely broken RSS URL in seed_data.py. Recorded as error and isolated correctly, but the source is effectively dead weight and pollutes error_count on every run."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Run ingestion now toast", "issue": "Success toast is either not visible in DOM at the time of query or auto-dismisses too quickly (no [data-sonner-toast]/role=status found post-click). New run row appears correctly, so functional impact is nil; consider surfacing a persistent inline confirmation.", "affected_selectors": ["admin-run-ingestion-button"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_ingestion.py",
+    "/app/backend/tests/test_zidsys_api.py",
+    "/app/test_reports/pytest/ingestion_fast.xml",
+    "/app/test_reports/pytest/ingestion_dedupe.xml"
+  ],
+  "action_items": [
+    "Optional: fix/remove the CERN RSS source URL in seed_data.py so it doesn't produce a persistent error on every scheduled run.",
+    "Optional: register the 'slow' pytest marker in /app/backend/pytest.ini to silence PytestUnknownMarkWarning.",
+    "Optional: make the 'Run ingestion now' success feedback a persistent inline indicator (or increase toast duration) — current toast was not detectable programmatically."
+  ],
+  "critical_code_review_comments": [
+    "ingest.py: dedupe query {$or:[{source_url},{dedupe_hash}]} is executed BEFORE any AI call — good cost/latency safeguard.",
+    "ingest.py: per-source and per-entry try/except blocks isolate failures; verified in production run (CERN failure did not abort others).",
+    "server.py: /admin/ingest/run correctly uses asyncio.create_task so endpoint returns in <5s (measured).",
+    "server.py: APScheduler started only if not running (idempotent) and max_instances=1 prevents overlap; ingest.py also has in-process _running lock — double protection is fine.",
+    "server.py is 518 lines — still approaching the split-recommendation threshold; consider extracting admin router.",
+    "CORS still uses allow_origins='*' with allow_credentials=True by default env — carried over from iteration 1, not new but worth tightening for production."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_ingestion.py (new)"
+  ],
+  "success_rate": {"backend": "100% (10/10 new + prior 23/23)", "frontend": "100%"},
+  "test_credentials": "admin@zidsys.me / ZidsysAdmin2026! (works)",
+  "seed_data_creation": "None new. During dedupe test one additional manual ingestion run was triggered (per review request guidance: 1 extra run is enough). It created 1 new article and skipped 27; this ran through the real Gemini 3 Flash + real RSS feeds.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Ingestion regression suite is /app/backend/tests/test_ingestion.py. The @pytest.mark.slow test (test_dedupe_second_run) triggers a real ingestion run (~5-60s with dedupe hitting) and costs a tiny amount of Gemini quota — run sparingly. Use `pytest ... -m 'not slow'` for fast runs. Two pending articles were approved+rejected during testing (approve/reject action test); those state changes persist. CERN source produces a persistent 'no entries / unreachable' error every run — expected, not a bug in ingestion isolation.",
+  "rca of the issue": "N/A — no functional bugs found."
+}

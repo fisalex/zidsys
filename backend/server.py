@@ -19,6 +19,11 @@ from auth import (
     make_get_current_user, make_require_admin, seed_admin,
 )
 from seed_data import seed_content
+from ingest import run_ingestion
+import asyncio
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+scheduler = AsyncIOScheduler()
 
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
@@ -78,6 +83,7 @@ class SourceInput(BaseModel):
     api_url: str = ""
     category: str = ""
     active: bool = True
+    auto_publish: bool = False
     reliability_score: int = 80
 
 
@@ -278,11 +284,14 @@ async def admin_stats(admin=Depends(require_admin)):
     subs = await db.newsletter_subscribers.count_documents({})
     msgs = await db.contact_messages.count_documents({})
     new_msgs = await db.contact_messages.count_documents({"status": "new"})
+    auto_ingested = await db.articles.count_documents({"auto_ingested": True})
+    last_run = await db.ingestion_runs.find_one({}, {"_id": 0}, sort=[("started_at", -1)])
     return {
         "total_articles": total, "articles_today": today_count, "published": published,
         "pending_review": pending, "rejected": rejected, "active_sources": active_sources,
         "source_errors": source_errors, "trending_topics": trending,
         "newsletter_subscribers": subs, "contact_messages": msgs, "new_messages": new_msgs,
+        "auto_ingested": auto_ingested, "last_ingestion": last_run,
     }
 
 
@@ -373,6 +382,16 @@ async def admin_toggle_source(sid: str, admin=Depends(require_admin)):
     return {"message": "Toggled", "active": not src.get("active", True)}
 
 
+@api.patch("/admin/sources/{sid}/auto-publish")
+async def admin_toggle_auto_publish(sid: str, admin=Depends(require_admin)):
+    src = await db.sources.find_one({"id": sid})
+    if not src:
+        raise HTTPException(404, "Source not found")
+    new_val = not src.get("auto_publish", False)
+    await db.sources.update_one({"id": sid}, {"$set": {"auto_publish": new_val}})
+    return {"message": "Updated", "auto_publish": new_val}
+
+
 @api.delete("/admin/sources/{sid}")
 async def admin_delete_source(sid: str, admin=Depends(require_admin)):
     await db.sources.delete_one({"id": sid})
@@ -451,6 +470,18 @@ async def admin_mark_read(mid: str, admin=Depends(require_admin)):
     return {"message": "Marked read"}
 
 
+# ------------------- Admin: automated ingestion -------------------
+@api.post("/admin/ingest/run")
+async def admin_run_ingestion(admin=Depends(require_admin)):
+    asyncio.create_task(run_ingestion(db, trigger="manual"))
+    return {"message": "Ingestion started in the background. Check runs shortly."}
+
+
+@api.get("/admin/ingest/runs")
+async def admin_ingest_runs(admin=Depends(require_admin)):
+    return await db.ingestion_runs.find({}, {"_id": 0}).sort("started_at", -1).limit(20).to_list(20)
+
+
 app.include_router(api)
 
 app.add_middleware(
@@ -468,11 +499,19 @@ logger = logging.getLogger("zidsys")
 @app.on_event("startup")
 async def startup():
     await db.users.create_index("email", unique=True)
+    await db.articles.create_index("slug")
+    await db.articles.create_index("dedupe_hash")
     await seed_admin(db)
     await seed_content(db)
-    logger.info("ZIDSYS startup complete")
+    if not scheduler.running:
+        scheduler.add_job(run_ingestion, "interval", hours=6, args=[db, "scheduled"],
+                          id="ingest", replace_existing=True, max_instances=1)
+        scheduler.start()
+    logger.info("ZIDSYS startup complete; ingestion scheduled every 6h")
 
 
 @app.on_event("shutdown")
 async def shutdown():
+    if scheduler.running:
+        scheduler.shutdown(wait=False)
     client.close()

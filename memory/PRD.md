@@ -40,19 +40,24 @@ with AI summaries, support light/dark mode, be mobile-first, SEO-first, and incl
 
 ## Implemented (2026-06-14)
 - Full backend API (public taxonomy, articles w/ filters, featured, related, search, newsletter, contact, auth, admin CRUD + actions + stats)
-- Seed: 36 demo articles (30 discoveries across 10 fields + 6 explainers), 10 categories, 10 sources, 12 topics, 10 trends — all marked is_demo=true
-- Full frontend: all pages + premium dual-theme design (Outfit/Inter/JetBrains Mono), hairline editorial grids, grain, micro-animations
-- Admin: JWT login + dashboard (overview stats, articles publish/unpublish/feature/reject/delete, sources toggle/delete, categories/topics/trends manage, newsletter + messages views)
+- Seed: 36 demo articles + 10 categories, 10 sources, 12 topics, 10 trends (demo marked is_demo=true)
+- Full frontend: all pages + premium dual-theme design; Admin dashboard
 - SEO: meta per page, robots.txt, sitemap.xml, OG tags
-- Testing: 23/23 backend pytest pass; frontend 100% pass (iteration_1.json)
+
+## Implemented — Automated Ingestion (2026-06-14, phase 2)
+- **Autonomous pipeline** (`/app/backend/ingest.py`): live RSS fetch → dedupe (source_url + title hash, checked BEFORE any AI call) → classify + ORIGINAL summary via **Gemini 3 Flash** (Emergent LLM key) → store.
+- **Per-source auto_publish**: trusted sources (reliability ≥ 96) auto-publish; others → `pending` for admin review.
+- **Scheduler**: APScheduler runs ingestion every 6h automatically; manual "Run ingestion now" admin trigger (background task, non-blocking).
+- **Safeguards**: per-source & per-entry try/except isolation, 15s feed timeout, MAX 4 entries/source/run, custom User-Agent, graceful failure logging to `ingestion_runs`, never stores full source text (only metadata + AI summary), source attribution + source_url always preserved.
+- **Admin supervision UI**: Ingestion tab (run history + trigger), Overview automation banner + pending-review shortcut, Articles status filter with Approve/Reject on pending + "AI" badge, Sources auto-publish toggle. Manual Article Editor endpoints remain as override.
+- Verified: first live run created 27 articles from 8 sources; dedupe second run skipped 27/created 1; failures isolated. Tests: 10/10 ingestion + 23/23 prior, frontend 100% (iteration_2.json).
 
 ## Backlog / Remaining (prioritized)
-- P1: Wire real AI summarization + RSS/API ingestion pipeline (ingestion → dedup → classify → summarize → score → DB)
-- P1: Admin article create/edit rich form (create/update endpoints exist; UI form is minimal)
+- P1: Full admin rich create/edit article form UI (endpoints exist; UI minimal)
 - P2: Real email delivery for newsletter/contact (Resend/SendGrid) to info@zidsys.me
-- P2: Dynamic trend-score computation from article activity
-- P2: Structured data (JSON-LD) on article pages; server-side rendering for SEO
-- P3: Saved articles / user accounts; per-article OG images
+- P2: Dynamic trend-score computation from ingested article activity
+- P2: Per-article image fetching/generation (currently source default image); JSON-LD structured data + SSR for SEO
+- P3: Saved articles / user accounts; add more RSS/API sources (arXiv API, PubMed E-utilities)
 
 ## Notes
 - Admin: admin@zidsys.me / ZidsysAdmin2026! (see /app/memory/test_credentials.md)

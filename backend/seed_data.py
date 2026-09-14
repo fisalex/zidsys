@@ -62,7 +62,7 @@ CATEGORIES = [
 SOURCES = [
     {"name": "NASA", "website": "https://www.nasa.gov", "rss_url": "https://www.nasa.gov/rss/dyn/breaking_news.rss", "api_url": "", "category": "Space", "active": True, "reliability_score": 98},
     {"name": "ESA", "website": "https://www.esa.int", "rss_url": "https://www.esa.int/rssfeed/Our_Activities", "api_url": "", "category": "Space", "active": True, "reliability_score": 97},
-    {"name": "CERN", "website": "https://home.cern", "rss_url": "https://home.cern/api/news/rss", "api_url": "", "category": "Physics", "active": True, "reliability_score": 98},
+    {"name": "CERN", "website": "https://home.cern", "rss_url": "", "api_url": "", "category": "Physics", "active": True, "reliability_score": 98},
     {"name": "arXiv", "website": "https://arxiv.org", "rss_url": "http://export.arxiv.org/rss/physics", "api_url": "http://export.arxiv.org/api/query", "category": "Physics", "active": True, "reliability_score": 90},
     {"name": "PubMed", "website": "https://pubmed.ncbi.nlm.nih.gov", "rss_url": "", "api_url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/", "category": "Life Science", "active": True, "reliability_score": 96},
     {"name": "IEEE Spectrum", "website": "https://spectrum.ieee.org", "rss_url": "https://spectrum.ieee.org/rss/fulltext", "api_url": "", "category": "Engineering", "active": True, "reliability_score": 92},
@@ -468,12 +468,28 @@ async def seed_content(db):
         await db.categories.insert_many(docs)
 
     if await db.sources.count_documents({}) == 0:
+        cat_img = {
+            "Space": IMG["space_1"], "Physics": IMG["physics_2"], "Life Science": IMG["life_1"],
+            "Engineering": IMG["eng_1"], "AI & Computing": IMG["ai_1"],
+        }
+        default_img = "https://images.unsplash.com/photo-1451187580459-43490279c0fa?crop=entropy&cs=srgb&fm=jpg&q=85&w=1600"
         docs = []
         for i, s in enumerate(SOURCES):
             docs.append({**s, "id": s["name"].lower().replace(" ", "-").replace("(", "").replace(")", ""),
+                         "auto_publish": s["reliability_score"] >= 96,
+                         "default_image": cat_img.get(s["category"], default_img),
+                         "last_error": "",
                          "last_checked": (now - timedelta(hours=i + 1)).isoformat(),
                          "created_at": now.isoformat()})
         await db.sources.insert_many(docs)
+    else:
+        # Backfill new fields on previously-seeded sources
+        default_img = "https://images.unsplash.com/photo-1451187580459-43490279c0fa?crop=entropy&cs=srgb&fm=jpg&q=85&w=1600"
+        async for s in db.sources.find({"auto_publish": {"$exists": False}}):
+            await db.sources.update_one({"_id": s["_id"]}, {"$set": {
+                "auto_publish": s.get("reliability_score", 0) >= 96,
+                "default_image": default_img, "last_error": "",
+            }})
 
     if await db.topics.count_documents({}) == 0:
         docs = [{"id": t.lower().replace(" ", "-"), "name": t,

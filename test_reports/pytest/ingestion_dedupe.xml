@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="6.782" timestamp="2026-09-14T21:47:06.139820+00:00" hostname="agent-env-a513e98f-d7ca-4ae4-872c-7b6876357694"><testcase classname="tests.test_ingestion" name="test_dedupe_second_run" time="6.184" /></testsuite></testsuites>

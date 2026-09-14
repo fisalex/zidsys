@@ -9,11 +9,12 @@ import { toast } from "sonner";
 import {
   Hexagon, LayoutDashboard, FileText, Radio, FolderTree, Hash, TrendingUp,
   Mail, MessageSquare, LogOut, ExternalLink, Sun, Moon, Star, Trash2, Eye, EyeOff,
-  Power, CheckCircle2, Circle,
+  Power, CheckCircle2, Circle, RefreshCw, Play, Zap, AlertTriangle, Clock, Bot, Check, X,
 } from "lucide-react";
 
 const NAV = [
   { key: "overview", label: "Overview", Icon: LayoutDashboard },
+  { key: "ingestion", label: "Ingestion", Icon: RefreshCw },
   { key: "articles", label: "Articles", Icon: FileText },
   { key: "sources", label: "Sources", Icon: Radio },
   { key: "categories", label: "Categories", Icon: FolderTree },
@@ -68,7 +69,8 @@ export default function AdminDashboard() {
           ))}
         </div>
         <div className="p-6">
-          {tab === "overview" && <Overview />}
+          {tab === "overview" && <Overview onGo={setTab} />}
+          {tab === "ingestion" && <Ingestion />}
           {tab === "articles" && <Articles />}
           {tab === "sources" && <Sources />}
           {tab === "categories" && <SimpleList endpoint="/admin/categories" testid="categories" cols={["name", "slug"]} del={(x) => `/admin/categories/${x.slug}`} />}
@@ -86,64 +88,159 @@ function useList(key, url) {
   return useQuery({ queryKey: [key], queryFn: () => fetchJSON(url) });
 }
 
-function Overview() {
-  const { data } = useQuery({ queryKey: ["admin-stats"], queryFn: () => fetchJSON("/admin/stats") });
+function Overview({ onGo }) {
+  const { data } = useQuery({ queryKey: ["admin-stats"], queryFn: () => fetchJSON("/admin/stats"), refetchInterval: 20000 });
   const cards = [
     ["Total articles", data?.total_articles], ["Articles today", data?.articles_today],
     ["Published", data?.published], ["Pending review", data?.pending_review],
-    ["Rejected", data?.rejected], ["Active sources", data?.active_sources],
-    ["Source errors", data?.source_errors], ["Trending topics", data?.trending_topics],
-    ["Subscribers", data?.newsletter_subscribers], ["New messages", data?.new_messages],
+    ["Auto-ingested", data?.auto_ingested], ["Active sources", data?.active_sources],
+    ["Source errors", data?.source_errors], ["Rejected", data?.rejected],
+    ["Trending topics", data?.trending_topics], ["Subscribers", data?.newsletter_subscribers],
+    ["New messages", data?.new_messages], ["Contact messages", data?.contact_messages],
   ];
+  const lastRun = data?.last_ingestion;
   return (
-    <div data-testid="admin-dashboard-stats" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {cards.map(([label, value]) => (
-        <div key={label} className="rounded-xl border border-border bg-card p-5">
-          <span className="kicker text-muted-foreground">{label}</span>
-          <p className="mt-2 font-display text-3xl font-extrabold tracking-tight">{value ?? "—"}</p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary"><Bot className="h-5 w-5" /></div>
+          <div>
+            <p className="font-display text-sm font-semibold">Autonomous ingestion active</p>
+            <p className="font-mono text-xs text-muted-foreground">
+              Runs every 6 hours · {lastRun ? `last run created ${lastRun.created} articles` : "no runs yet"}
+            </p>
+          </div>
         </div>
-      ))}
+        <div className="flex gap-2">
+          {(data?.pending_review > 0) && (
+            <button onClick={() => onGo("articles")} className="inline-flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-500">
+              <AlertTriangle className="h-4 w-4" />{data.pending_review} awaiting review
+            </button>
+          )}
+          <button onClick={() => onGo("ingestion")} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
+            <RefreshCw className="h-4 w-4" />Ingestion
+          </button>
+        </div>
+      </div>
+      <div data-testid="admin-dashboard-stats" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map(([label, value]) => (
+          <div key={label} className="rounded-xl border border-border bg-card p-5">
+            <span className="kicker text-muted-foreground">{label}</span>
+            <p className="mt-2 font-display text-3xl font-extrabold tracking-tight">{value ?? "—"}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Ingestion() {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const { data: runs } = useQuery({ queryKey: ["ingest-runs"], queryFn: () => fetchJSON("/admin/ingest/runs"), refetchInterval: 8000 });
+  const run = async () => {
+    setBusy(true);
+    try { const { data } = await api.post("/admin/ingest/run"); toast.success(data.message); }
+    catch { toast.error("Could not start ingestion"); }
+    finally { setBusy(false); setTimeout(() => qc.invalidateQueries({ queryKey: ["ingest-runs"] }), 3000); }
+  };
+  return (
+    <div className="space-y-6">
+      <div className="rounded-xl border border-border bg-card p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-xl">
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold"><Zap className="h-5 w-5 text-primary" />Automated pipeline</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              ZIDSYS fetches active RSS/API sources, deduplicates, classifies with Gemini 3 Flash, writes an original
+              summary, and stores each item. Trusted sources auto-publish; others land in review. Runs automatically every 6 hours.
+            </p>
+          </div>
+          <button onClick={run} disabled={busy} data-testid="admin-run-ingestion-button"
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60">
+            {busy ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}Run ingestion now
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <h3 className="kicker mb-3 text-muted-foreground">Recent runs</h3>
+        <div className="overflow-hidden rounded-xl border border-border">
+          <div className="divide-y divide-border">
+            {(runs || []).length === 0 && <p className="bg-card p-6 text-sm text-muted-foreground">No runs yet. Trigger one above.</p>}
+            {(runs || []).map((r) => (
+              <div key={r.id} data-testid="ingest-run-row" className="flex flex-wrap items-center gap-4 bg-card p-4">
+                <span className={`kicker rounded-full border px-2.5 py-1 ${r.error_count ? "border-amber-500/40 text-amber-500" : "border-emerald-500/40 text-emerald-400"}`}>{r.trigger}</span>
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground"><Clock className="h-3.5 w-3.5" />{timeAgo(r.started_at)}</span>
+                <span className="font-mono text-xs"><b className="text-emerald-400">{r.created}</b> created</span>
+                <span className="font-mono text-xs text-muted-foreground">{r.skipped} skipped · {r.fetched} fetched · {r.sources_processed} sources</span>
+                {r.error_count > 0 && <span className="inline-flex items-center gap-1 font-mono text-xs text-amber-500"><AlertTriangle className="h-3.5 w-3.5" />{r.error_count} issues</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
 function Articles() {
   const qc = useQueryClient();
-  const { data } = useList("admin-articles", "/admin/articles");
+  const [status, setStatus] = useState("");
+  const { data } = useQuery({ queryKey: ["admin-articles", status], queryFn: () => fetchJSON("/admin/articles", status ? { status } : undefined) });
+  const invalidate = () => { qc.invalidateQueries({ queryKey: ["admin-articles"] }); qc.invalidateQueries({ queryKey: ["admin-stats"] }); };
   const act = async (slug, action) => {
-    try { await api.patch(`/admin/articles/${slug}/action?action=${action}`); toast.success(`Article ${action}ed`); qc.invalidateQueries({ queryKey: ["admin-articles"] }); qc.invalidateQueries({ queryKey: ["admin-stats"] }); }
+    try { await api.patch(`/admin/articles/${slug}/action?action=${action}`); toast.success(`Article ${action}ed`); invalidate(); }
     catch { toast.error("Action failed"); }
   };
   const del = async (slug) => {
     if (!window.confirm("Delete this article?")) return;
-    try { await api.delete(`/admin/articles/${slug}`); toast.success("Deleted"); qc.invalidateQueries({ queryKey: ["admin-articles"] }); }
+    try { await api.delete(`/admin/articles/${slug}`); toast.success("Deleted"); invalidate(); }
     catch { toast.error("Delete failed"); }
   };
   const badge = { published: "text-emerald-400", draft: "text-amber-400", rejected: "text-rose-400", pending: "text-blue-400" };
+  const filters = [["", "All"], ["pending", "Pending review"], ["published", "Published"], ["rejected", "Rejected"]];
   return (
-    <div className="overflow-hidden rounded-xl border border-border">
-      <div className="divide-y divide-border">
-        {(data || []).map((a) => (
-          <div key={a.slug} data-testid="admin-article-row" className="flex flex-wrap items-center gap-3 bg-card p-4">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                {a.is_featured && <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />}
-                <span className={`kicker ${badge[a.status] || "text-muted-foreground"}`}>{a.status}</span>
-                <span className="kicker text-muted-foreground">{a.category_name}</span>
-              </div>
-              <p className="mt-1 truncate font-display text-sm font-medium">{a.title}</p>
-            </div>
-            <div className="flex items-center gap-1">
-              {a.status !== "published" ? (
-                <IconBtn title="Publish" onClick={() => act(a.slug, "publish")}><Eye className="h-4 w-4" /></IconBtn>
-              ) : (
-                <IconBtn title="Unpublish" onClick={() => act(a.slug, "unpublish")}><EyeOff className="h-4 w-4" /></IconBtn>
-              )}
-              <IconBtn title="Feature" onClick={() => act(a.slug, "feature")}><Star className="h-4 w-4" /></IconBtn>
-              <IconBtn title="Delete" danger onClick={() => del(a.slug)}><Trash2 className="h-4 w-4" /></IconBtn>
-            </div>
-          </div>
+    <div>
+      <div className="mb-4 flex flex-wrap gap-2">
+        {filters.map(([val, label]) => (
+          <button key={label} onClick={() => setStatus(val)} data-testid={`admin-filter-${val || "all"}`}
+            className={`kicker rounded-full border px-3 py-1.5 ${status === val ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground"}`}>{label}</button>
         ))}
+      </div>
+      <div className="overflow-hidden rounded-xl border border-border">
+        <div className="divide-y divide-border">
+          {(data || []).length === 0 && <p className="bg-card p-6 text-sm text-muted-foreground">No articles in this view.</p>}
+          {(data || []).map((a) => (
+            <div key={a.slug} data-testid="admin-article-row" className="flex flex-wrap items-center gap-3 bg-card p-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {a.is_featured && <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />}
+                  <span className={`kicker ${badge[a.status] || "text-muted-foreground"}`}>{a.status}</span>
+                  <span className="kicker text-muted-foreground">{a.category_name}</span>
+                  {a.auto_ingested && <span className="kicker inline-flex items-center gap-1 rounded-full border border-primary/30 px-2 py-0.5 text-primary"><Bot className="h-3 w-3" />AI</span>}
+                  {a.is_demo && <span className="kicker rounded-full border border-border px-2 py-0.5 text-muted-foreground">demo</span>}
+                </div>
+                <p className="mt-1 truncate font-display text-sm font-medium">{a.title}</p>
+                {a.source_url && <a href={a.source_url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-primary/70 hover:text-primary">{a.source_name} ↗</a>}
+              </div>
+              <div className="flex items-center gap-1">
+                {a.status === "pending" && (
+                  <>
+                    <IconBtn title="Approve & publish" onClick={() => act(a.slug, "approve")}><Check className="h-4 w-4 text-emerald-400" /></IconBtn>
+                    <IconBtn title="Reject" onClick={() => act(a.slug, "reject")}><X className="h-4 w-4 text-rose-400" /></IconBtn>
+                  </>
+                )}
+                {a.status === "published" ? (
+                  <IconBtn title="Unpublish" onClick={() => act(a.slug, "unpublish")}><EyeOff className="h-4 w-4" /></IconBtn>
+                ) : a.status !== "pending" ? (
+                  <IconBtn title="Publish" onClick={() => act(a.slug, "publish")}><Eye className="h-4 w-4" /></IconBtn>
+                ) : null}
+                <IconBtn title="Feature" onClick={() => act(a.slug, "feature")}><Star className="h-4 w-4" /></IconBtn>
+                <IconBtn title="Delete" danger onClick={() => del(a.slug)}><Trash2 className="h-4 w-4" /></IconBtn>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -153,18 +250,23 @@ function Sources() {
   const qc = useQueryClient();
   const { data } = useList("admin-sources", "/admin/sources");
   const toggle = async (id) => { try { await api.patch(`/admin/sources/${id}/toggle`); qc.invalidateQueries({ queryKey: ["admin-sources"] }); toast.success("Updated"); } catch { toast.error("Failed"); } };
+  const autoPub = async (id) => { try { const { data } = await api.patch(`/admin/sources/${id}/auto-publish`); qc.invalidateQueries({ queryKey: ["admin-sources"] }); toast.success(data.auto_publish ? "Auto-publish on" : "Auto-publish off"); } catch { toast.error("Failed"); } };
   const del = async (id) => { if (!window.confirm("Delete source?")) return; try { await api.delete(`/admin/sources/${id}`); qc.invalidateQueries({ queryKey: ["admin-sources"] }); toast.success("Deleted"); } catch { toast.error("Failed"); } };
   return (
     <div className="overflow-hidden rounded-xl border border-border">
       <div className="divide-y divide-border">
         {(data || []).map((s) => (
-          <div key={s.id} data-testid="admin-source-row" className="flex items-center gap-3 bg-card p-4">
+          <div key={s.id} data-testid="admin-source-row" className="flex flex-wrap items-center gap-3 bg-card p-4">
             <div className="min-w-0 flex-1">
               <p className="font-display text-sm font-medium">{s.name}</p>
-              <p className="truncate font-mono text-xs text-muted-foreground">{s.category} · reliability {s.reliability_score}</p>
+              <p className="truncate font-mono text-xs text-muted-foreground">{s.category} · reliability {s.reliability_score}{s.rss_url ? " · RSS" : ""}{s.last_error ? ` · ⚠ ${s.last_error.slice(0, 40)}` : ""}</p>
             </div>
+            <button onClick={() => autoPub(s.id)} data-testid="source-autopublish-toggle"
+              className={`kicker rounded-full border px-2.5 py-1 ${s.auto_publish ? "border-emerald-500/40 text-emerald-400" : "border-border text-muted-foreground"}`}>
+              {s.auto_publish ? "auto-publish" : "review"}
+            </button>
             <span className={`kicker ${s.active ? "text-emerald-400" : "text-muted-foreground"}`}>{s.active ? "Active" : "Inactive"}</span>
-            <IconBtn title="Toggle" onClick={() => toggle(s.id)}><Power className="h-4 w-4" /></IconBtn>
+            <IconBtn title="Toggle active" onClick={() => toggle(s.id)}><Power className="h-4 w-4" /></IconBtn>
             <IconBtn title="Delete" danger onClick={() => del(s.id)}><Trash2 className="h-4 w-4" /></IconBtn>
           </div>
         ))}

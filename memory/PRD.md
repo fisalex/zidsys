@@ -52,12 +52,17 @@ with AI summaries, support light/dark mode, be mobile-first, SEO-first, and incl
 - **Admin supervision UI**: Ingestion tab (run history + trigger), Overview automation banner + pending-review shortcut, Articles status filter with Approve/Reject on pending + "AI" badge, Sources auto-publish toggle. Manual Article Editor endpoints remain as override.
 - Verified: first live run created 27 articles from 8 sources; dedupe second run skipped 27/created 1; failures isolated. Tests: 10/10 ingestion + 23/23 prior, frontend 100% (iteration_2.json).
 
+## Implemented — Editor, Live Trends & API Sources (2026-06-14, phase 3)
+- **Rich Article Editor** (`ArticleEditor.jsx`): admins open any article (incl. AI drafts) and edit all fields — title, subtitle/TL;DR, category, status, image, source, authors, topics, reading time, featured/explainer toggles, and all 5 content sections. "Save draft" or "Save & publish". PUT preserves auto_ingested/is_demo flags. GET /admin/articles/{slug} added.
+- **Live Trend Scores** (`trends.py`): Science Radar now computed from real published-article topic activity (recency-weighted: recent×3 + total; growth from 7d vs prior-7d window; related via co-occurrence). Recomputed automatically after every ingestion run + on startup + manual admin "Recompute now" button (`POST /admin/trends/recompute`).
+- **More Sources — arXiv + PubMed APIs**: `_fetch_rss` handles Atom incl. the arXiv API; `_fetch_pubmed` uses NCBI E-utilities (esearch + esummary). Sources dispatch on `kind`. Added arXiv (quant-ph), arXiv (AI / cs.AI), and PubMed (CRISPR/genomics/neuroscience) — all route to review (auto_publish off).
+- Verified: full run 9 sources / 12 created / 0 errors; arXiv+PubMed produce pending articles; editor + trends 100% (iteration_3.json).
+
 ## Backlog / Remaining (prioritized)
-- P1: Full admin rich create/edit article form UI (endpoints exist; UI minimal)
 - P2: Real email delivery for newsletter/contact (Resend/SendGrid) to info@zidsys.me
-- P2: Dynamic trend-score computation from ingested article activity
-- P2: Per-article image fetching/generation (currently source default image); JSON-LD structured data + SSR for SEO
-- P3: Saved articles / user accounts; add more RSS/API sources (arXiv API, PubMed E-utilities)
+- P2: Smart per-article image fetching/generation (currently source default image)
+- P2: JSON-LD structured data + SSR/prerender for SEO
+- P3: Saved articles / user accounts; add more RSS/API sources; per-source ingestion schedules
 
 ## Notes
 - Admin: admin@zidsys.me / ZidsysAdmin2026! (see /app/memory/test_credentials.md)

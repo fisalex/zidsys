@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 3 validation of Article Editor, Live Trend Scores, and arXiv+PubMed sources. Backend: 10/10 pytest passed in /app/backend/tests/test_editor_trends_sources.py. GET /admin/articles/{slug} returns full article incl. content sections (no _id). PUT /admin/articles/{slug} updates all editable fields (title/subtitle/summary/tldr/content sections/category/source/image/authors/topics/reading_time/status/is_featured/is_explained) and persists via subsequent GET; setting status=published makes the article appear on public GET /api/articles/{slug}. PUT PRESERVES auto_ingested and is_demo (not in ArticleInput -> not in $set). POST /admin/trends/recompute returns {message,count}; recomputed trends have topic, trend_score(1-100), article_count, growth (clamped -100..500), indicator(up/down/flat), related[], rank(1..N sorted desc). Trend #1 article_count matches GET /api/articles?topic=T total. Sources GET/admin: 'arXiv' (rss_url is arxiv.org API Atom), 'arXiv (AI)', and 'PubMed' (api_url includes eutils) all present with auto_publish=false. Existing auto-ingested articles from arXiv/PubMed carry status=pending (auto_publish routing verified). Frontend: Admin login OK. Articles tab -> pencil (Edit) opens article-editor-dialog; ALL 13 required editor testids present (editor-title, editor-tldr, editor-category, editor-status, editor-image, editor-topics, editor-featured, editor-explained, editor-what_happened, editor-why_it_matters, editor-the_science, editor-what_comes_next, editor-limitations). Edited title + section, clicked editor-save-button -> dialog closed and edited title visible in list; reverted successfully. Pending filter had 22 rows; opened editor on a pending row, clicked editor-approve-button -> pending count dropped to 21 (article moved out of pending). Trends tab shows admin-recompute-trends-button; clicking it triggered success. Public /trending page shows the recomputed trends with rank(01,02..), trend scores (100, 97, 83...), growth (+500%, +100%), up indicator, and related-topic chips (CRISPR, Solid-State Batteries, etc.).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/admin/articles/{slug}", "issue": "Endpoint returns document via find_one with PUBLIC_FIELDS (excludes _id) which is correct, but the intermediate response body of the PUT (not tested here) also returns the mongo doc directly — currently fine but if PUBLIC_FIELDS were ever changed this could leak _id. Non-blocking."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin article-editor-dialog", "issues": ["Radix warning: 'Missing Description or aria-describedby for DialogContent'. Accessibility only; add DialogDescription or aria-describedby to the DialogContent to silence."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_editor_trends_sources.py",
+    "/app/test_reports/pytest/iter3.xml"
+  ],
+  "action_items": [
+    "Optional a11y: add DialogDescription (or aria-describedby) to ArticleEditor DialogContent to silence Radix warning."
+  ],
+  "critical_code_review_comments": [
+    "server.py PUT /admin/articles/{slug}: uses inp.model_dump() -> $set. Since ArticleInput excludes auto_ingested/is_demo/dedupe_hash/relevance/trend/scores, those flags are safely preserved on edit. Good.",
+    "trends.py: recency-weighted scoring (recent*3 + total) with growth clamp [-100,500]; ranking stable via secondary sort on total; ObjectId excluded properly (no _id in trend docs).",
+    "trends.py: recompute wipes and reinserts trends collection — acceptable for small N (top 15), but if scaled, prefer upsert-by-slug to avoid full replace race.",
+    "server.py: /admin/trends/recompute is admin-guarded (require_admin) and idempotent — safe to call from UI button.",
+    "AdminDashboard.jsx Edit pencil button uses title='Edit' rather than a dedicated data-testid; consider adding admin-article-edit-button testid for stricter selectors (workable currently via title)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_editor_trends_sources.py (new)"
+  ],
+  "success_rate": {"backend": "100% (10/10 new + prior suites still valid)", "frontend": "100%"},
+  "test_credentials": "admin@zidsys.me / ZidsysAdmin2026! (works)",
+  "seed_data_creation": "None. During UI test: 1 pending article was published via the editor 'Save & publish' flow (moved pending count 22 -> 21). No ingestion runs triggered (per guidance).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Regression tests for iteration 3 live in /app/backend/tests/test_editor_trends_sources.py. Run: `cd /app/backend && pytest tests/test_editor_trends_sources.py -o addopts='' -v`. Non-slow, no ingestion required. Article editor works end-to-end (both Save draft and Save & publish). Trends recompute button is at Admin -> Trends. Public /trending renders trends with rank/score/growth/related. One pending arXiv article was auto-published during test."
+}

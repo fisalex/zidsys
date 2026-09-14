@@ -5,11 +5,11 @@ import { api, fetchJSON } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { setMeta, timeAgo } from "@/lib/format";
+import { ArticleEditor } from "@/pages/admin/ArticleEditor";
 import { toast } from "sonner";
 import {
-  Hexagon, LayoutDashboard, FileText, Radio, FolderTree, Hash, TrendingUp,
-  Mail, MessageSquare, LogOut, ExternalLink, Sun, Moon, Star, Trash2, Eye, EyeOff,
-  Power, CheckCircle2, Circle, RefreshCw, Play, Zap, AlertTriangle, Clock, Bot, Check, X,
+  Hexagon, LayoutDashboard, FileText, Radio, FolderTree, Hash, TrendingUp,  Mail, MessageSquare, LogOut, ExternalLink, Sun, Moon, Star, Trash2, Eye, EyeOff,
+  Power, CheckCircle2, Circle, RefreshCw, Play, Zap, AlertTriangle, Clock, Bot, Check, X, Pencil,
 } from "lucide-react";
 
 const NAV = [
@@ -186,6 +186,8 @@ function Ingestion() {
 function Articles() {
   const qc = useQueryClient();
   const [status, setStatus] = useState("");
+  const [editing, setEditing] = useState(null);
+  const { data: categories } = useQuery({ queryKey: ["admin-categories-list"], queryFn: () => fetchJSON("/admin/categories") });
   const { data } = useQuery({ queryKey: ["admin-articles", status], queryFn: () => fetchJSON("/admin/articles", status ? { status } : undefined) });
   const invalidate = () => { qc.invalidateQueries({ queryKey: ["admin-articles"] }); qc.invalidateQueries({ queryKey: ["admin-stats"] }); };
   const act = async (slug, action) => {
@@ -235,6 +237,7 @@ function Articles() {
                 ) : a.status !== "pending" ? (
                   <IconBtn title="Publish" onClick={() => act(a.slug, "publish")}><Eye className="h-4 w-4" /></IconBtn>
                 ) : null}
+                <IconBtn title="Edit" onClick={() => setEditing(a)}><Pencil className="h-4 w-4" /></IconBtn>
                 <IconBtn title="Feature" onClick={() => act(a.slug, "feature")}><Star className="h-4 w-4" /></IconBtn>
                 <IconBtn title="Delete" danger onClick={() => del(a.slug)}><Trash2 className="h-4 w-4" /></IconBtn>
               </div>
@@ -242,6 +245,9 @@ function Articles() {
           ))}
         </div>
       </div>
+      {editing && (
+        <ArticleEditor article={editing} categories={categories || []} open={!!editing} onClose={() => setEditing(null)} />
+      )}
     </div>
   );
 }
@@ -319,19 +325,34 @@ function Topics() {
 
 function Trends() {
   const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
   const { data } = useList("admin-trends", "/admin/trends");
   const del = async (id) => { try { await api.delete(`/admin/trends/${id}`); qc.invalidateQueries({ queryKey: ["admin-trends"] }); toast.success("Deleted"); } catch { toast.error("Failed"); } };
+  const recompute = async () => {
+    setBusy(true);
+    try { const { data } = await api.post("/admin/trends/recompute"); toast.success(data.message); qc.invalidateQueries({ queryKey: ["admin-trends"] }); }
+    catch { toast.error("Failed"); } finally { setBusy(false); }
+  };
   return (
-    <div className="overflow-hidden rounded-xl border border-border">
-      <div className="divide-y divide-border">
-        {(data || []).map((t) => (
-          <div key={t.id} className="flex items-center gap-4 bg-card p-4">
-            <span className="w-8 font-mono text-xs text-muted-foreground">#{t.rank}</span>
-            <span className="flex-1 font-display text-sm font-medium">{t.topic}</span>
-            <span className="font-mono text-xs text-muted-foreground">score {t.trend_score} · {t.article_count} articles</span>
-            <IconBtn title="Delete" danger onClick={() => del(t.id)}><Trash2 className="h-4 w-4" /></IconBtn>
-          </div>
-        ))}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+        <p className="text-sm text-muted-foreground">Trend scores are computed automatically from published-article activity after every ingestion run.</p>
+        <button onClick={recompute} disabled={busy} data-testid="admin-recompute-trends-button"
+          className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60">
+          {busy ? <RefreshCw className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Recompute now
+        </button>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-border">
+        <div className="divide-y divide-border">
+          {(data || []).map((t) => (
+            <div key={t.id} className="flex items-center gap-4 bg-card p-4">
+              <span className="w-8 font-mono text-xs text-muted-foreground">#{t.rank}</span>
+              <span className="flex-1 font-display text-sm font-medium">{t.topic}</span>
+              <span className="font-mono text-xs text-muted-foreground">score {t.trend_score} · {t.article_count} articles · {t.indicator}</span>
+              <IconBtn title="Delete" danger onClick={() => del(t.id)}><Trash2 className="h-4 w-4" /></IconBtn>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

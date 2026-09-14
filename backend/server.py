@@ -20,6 +20,7 @@ from auth import (
 )
 from seed_data import seed_content
 from ingest import run_ingestion
+from trends import recompute_trends
 import asyncio
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -301,6 +302,14 @@ async def admin_list_articles(status: Optional[str] = None, admin=Depends(requir
     return await db.articles.find(query, PUBLIC_FIELDS).sort("created_at", -1).to_list(500)
 
 
+@api.get("/admin/articles/{slug}")
+async def admin_get_article(slug: str, admin=Depends(require_admin)):
+    art = await db.articles.find_one({"slug": slug}, PUBLIC_FIELDS)
+    if not art:
+        raise HTTPException(404, "Article not found")
+    return art
+
+
 @api.post("/admin/articles")
 async def admin_create_article(inp: ArticleInput, admin=Depends(require_admin)):
     now = datetime.now(timezone.utc).isoformat()
@@ -482,6 +491,12 @@ async def admin_ingest_runs(admin=Depends(require_admin)):
     return await db.ingestion_runs.find({}, {"_id": 0}).sort("started_at", -1).limit(20).to_list(20)
 
 
+@api.post("/admin/trends/recompute")
+async def admin_recompute_trends(admin=Depends(require_admin)):
+    docs = await recompute_trends(db)
+    return {"message": f"Recomputed {len(docs)} trends from article activity", "count": len(docs)}
+
+
 app.include_router(api)
 
 app.add_middleware(
@@ -503,6 +518,7 @@ async def startup():
     await db.articles.create_index("dedupe_hash")
     await seed_admin(db)
     await seed_content(db)
+    await recompute_trends(db)
     if not scheduler.running:
         scheduler.add_job(run_ingestion, "interval", hours=6, args=[db, "scheduled"],
                           id="ingest", replace_existing=True, max_instances=1)

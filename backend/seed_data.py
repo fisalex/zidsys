@@ -491,6 +491,35 @@ async def seed_content(db):
                 "default_image": default_img, "last_error": "",
             }})
 
+    # Ensure API-based sources are configured (idempotent, runs every startup)
+    arxiv_img = IMG["physics_1"]
+    ai_img = IMG["ai_1"]
+    life_img = IMG["life_1"]
+    await db.sources.update_one({"name": "arXiv"}, {"$set": {
+        "kind": "rss",
+        "rss_url": "http://export.arxiv.org/api/query?search_query=cat:quant-ph&start=0&max_results=4&sortBy=submittedDate&sortOrder=descending",
+        "api_url": "http://export.arxiv.org/api/query",
+        "category": "Physics", "reliability_score": 88, "auto_publish": False,
+        "default_image": arxiv_img, "active": True,
+    }})
+    await db.sources.update_one({"name": "PubMed"}, {"$set": {
+        "kind": "pubmed",
+        "query": "CRISPR OR genomics OR neuroscience",
+        "api_url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/",
+        "category": "Life Science", "reliability_score": 95, "auto_publish": False,
+        "default_image": life_img, "active": True,
+    }})
+    if await db.sources.find_one({"name": "arXiv (AI)"}) is None:
+        await db.sources.insert_one({
+            "id": "arxiv-ai", "name": "arXiv (AI)", "website": "https://arxiv.org",
+            "kind": "rss",
+            "rss_url": "http://export.arxiv.org/api/query?search_query=cat:cs.AI&start=0&max_results=4&sortBy=submittedDate&sortOrder=descending",
+            "api_url": "http://export.arxiv.org/api/query", "category": "AI & Computing",
+            "active": True, "auto_publish": False, "reliability_score": 88,
+            "default_image": ai_img, "last_error": "",
+            "last_checked": now.isoformat(), "created_at": now.isoformat(),
+        })
+
     if await db.topics.count_documents({}) == 0:
         docs = [{"id": t.lower().replace(" ", "-"), "name": t,
                  "slug": t.lower().replace(" ", "-"), "created_at": now.isoformat()} for t in TOPICS]

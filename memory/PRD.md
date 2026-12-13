@@ -65,10 +65,16 @@ with AI summaries, support light/dark mode, be mobile-first, SEO-first, and incl
 - **Expanded coverage**: added arXiv Astrophysics / Materials / Quantitative Biology, plus ScienceDaily, Phys.org, New Scientist journal/news feeds, and activated Quanta Magazine — 17 sources total, all routed to review.
 - Verified 100% (iteration_4.json): 7/7 backend + 4/4 SEO DOM scenarios, feeds parse, sitemap 73 URLs.
 
+## Implemented — Smart Images, Email, Bot Prerender, Related by Topic (2026-12, phase 5)
+- **Smart Images** (`image_library.py`): curated tagged Unsplash library (14 visual themes); Gemini returns `image_tag` per ingested article, fallback keyword/category match; least-recently-used rotation for variety. Startup backfill + admin "Re-pick smart images" (`POST /admin/images/refresh`).
+- **Email Delivery** (`emailer.py`, Emergent managed Resend): newsletter welcome email; contact → notification to info@zidsys.me (reply-to = sender) + auto-reply to sender (max 3/hour/email). Sent in background, delivery status stored on records and shown as admin badges. Currently returns 402 insufficient_credits until Universal Key balance is topped up.
+- **Bot Prerender** (`prerender.py` + `frontend/src/setupProxy.js`): crawler User-Agents on public routes get full server-rendered HTML (meta, canonical, OG, JSON-LD, full article sections) with `X-Prerendered: 1`; humans get the SPA. `GET /api/prerender?path=` also available. setupProxy runs on the dev server used in preview.
+- **Related by Topic**: `/articles/{slug}/related` ranks up to 6 by shared topics (cross-field preferred), fills from same category; UI shows Cross-field tag + shared topic chips.
+- Verified iteration_5.json: backend 20/20, frontend 100% (admin Toaster fix applied).
+
 ## Backlog / Remaining (prioritized)
-- P2: Real email delivery for newsletter/contact (Resend/SendGrid) to info@zidsys.me
-- P2: Smart per-article image fetching/generation (currently source default image)
-- P2: True SSR/edge prerender for crawlers (current SEO is client JSON-LD + static baseline + sitemap)
+- P2: Confirm bot prerender in production hosting (setupProxy is dev-server middleware); edge rule fallback to /api/prerender if needed
+- P2: Weekly newsletter digest (scheduled)
 - P3: Saved articles / user accounts; per-source ingestion schedules; XML-escape sitemap if user-generated slugs are introduced
 
 ## Notes

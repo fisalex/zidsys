@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 5: tested Related by Topic, Bot Prerender, Smart Images, Email Delivery (newsletter + contact). Backend: 20/20 pytest passed. Frontend: Related Discoveries section, admin Re-pick images button, Newsletter/Messages email badges, public contact + newsletter forms all verified. One bug fixed: no <Toaster> was mounted on /admin routes (Toaster only lives in public Layout), so ALL admin toasts (incl. refresh-images success) were invisible. Added it to AdminDashboard.jsx; the toast now appears.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/contact", "issue": "Only the auto-reply is rate-limited. The notification to CONTACT_INBOX (info@zidsys.me) goes out on every message, so one sender can flood the owner inbox. The 4th rapid send already came back from the provider as 429 rate_limited. Consider skipping or merging notifications after N per hour per sender/IP."},
+      {"endpoint": "POST /api/admin/images/refresh", "issue": "Uses only_defaults=False, so it overwrites image_url on ALL auto-ingested articles, including any image an admin set by hand in the editor. Consider skipping articles that were edited manually."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AdminDashboard toasts", "issue": "No Toaster on admin routes, so admin toasts never showed. FIXED by testing agent.", "selector": "[data-sonner-toast]", "priority": "HIGH (fixed)"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Article page Related Discoveries", "issues": ["The first two related cards (how-does-crispr-work, gene-editing-corrects-mutation) show the same photo", "Category kicker badge has low contrast over light images (e.g. LIFE SCIENCE on white DNA image, CHEMISTRY on white molecules)"]},
+      {"screen": "Admin Ingestion", "issues": ["'Re-pick smart images' sits far right, away from 'Run ingestion now', so the two buttons look misaligned"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter5_related_prerender_email_images.py", "/app/test_reports/pytest/pytest_iter5.xml"],
+  "action_items": [
+    "IMPORTANT: Bot prerender uses frontend/src/setupProxy.js, which only runs in the CRA dev server. A production static build/deploy ignores it, so crawlers will get the SPA shell in production. Verify that production deployment routes bot UAs to /api/prerender, e.g. at the ingress/edge or by serving through a small node/express server.",
+    "Rate-limit or throttle contact notification emails to info@zidsys.me as well as auto-replies",
+    "Optionally keep admin-set images when refreshing, and avoid the same image in adjacent related cards",
+    "Email sends fail with 402 insufficient_credits (expected; owner must top up the Emergent balance)"
+  ],
+  "critical_code_review_comments": [
+    "setupProxy.js is dev-only, so prerender for bots will not work in a production build (see action items)",
+    "setupProxy fetches the prerender through the public REACT_APP_BACKEND_URL, so every bot hit goes out through the ingress and back in. Acceptable, but adds latency",
+    "related_articles builds one anchored case-insensitive regex per topic. Fine at the current size, but it will not use an index at scale; storing a lowercased topics array would",
+    "emailer safety checks and HTML escaping look good; the API still returns 200 when sends fail, and the failed status is recorded"
+  ],
+  "updated_files": ["/app/frontend/src/pages/admin/AdminDashboard.jsx (added <Toaster/>)", "/app/backend/tests/test_iter5_related_prerender_email_images.py"],
+  "success_rate": {"backend": "100%", "frontend": "100% after Toaster fix"},
+  "seed_data_creation": "Created TEST_ newsletter subscribers and contact messages (delivered+...@resend.dev) and deleted them by id afterwards. POST /api/admin/images/refresh was run 3 times as requested; it re-selected image_url/image_tag on the 40 auto-ingested articles (the feature's intended effect).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && REACT_APP_BACKEND_URL=... pytest tests/test_iter5_related_prerender_email_images.py -o addopts='' -v. The contact test posts 4 messages from one email to check the rate limit. There is no delete API for newsletter/contact records, so clean up through mongo by id. Email sends currently fail with 402 insufficient_credits."
+}

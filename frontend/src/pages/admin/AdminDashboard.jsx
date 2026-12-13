@@ -7,6 +7,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { setMeta, timeAgo } from "@/lib/format";
 import { ArticleEditor } from "@/pages/admin/ArticleEditor";
 import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
 import {
   Hexagon, LayoutDashboard, FileText, Radio, FolderTree, Hash, TrendingUp,  Mail, MessageSquare, LogOut, ExternalLink, Sun, Moon, Star, Trash2, Eye, EyeOff,
   Power, CheckCircle2, Circle, RefreshCw, Play, Zap, AlertTriangle, Clock, Bot, Check, X, Pencil,
@@ -32,6 +33,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="flex min-h-screen bg-background">
+      <Toaster position="top-center" richColors />
       {/* Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-card lg:flex">
         <div className="flex items-center gap-2 border-b border-border px-6 py-5">

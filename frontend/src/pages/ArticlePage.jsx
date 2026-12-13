@@ -142,10 +142,24 @@ export default function ArticlePage() {
 
         {/* Related */}
         {related?.length > 0 && (
-          <div className="mx-auto mt-20 max-w-5xl">
-            <h2 className="font-display text-2xl font-bold tracking-tight">Related Discoveries</h2>
-            <div className="mt-6 grid gap-6 sm:grid-cols-3">
-              {related.map((a) => <ArticleCard key={a.id} article={a} />)}
+          <div className="mx-auto mt-20 max-w-5xl" data-testid="related-section">
+            <span className="kicker text-primary">Connected by topic</span>
+            <h2 className="mt-2 font-display text-2xl font-bold tracking-tight">Related Discoveries</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Research across fields that shares this story's topics.</p>
+            <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {related.map((a) => (
+                <div key={a.id} className="flex flex-col gap-2" data-testid={`related-item-${a.slug}`}>
+                  <ArticleCard article={a} />
+                  {(a.shared_topics?.length > 0 || a.cross_category) && (
+                    <div className="flex flex-wrap items-center gap-1.5 px-1">
+                      {a.cross_category && <span data-testid="related-cross-field-tag" className="kicker rounded-full bg-primary/10 px-2 py-0.5 text-primary">Cross-field</span>}
+                      {a.shared_topics?.slice(0, 3).map((t) => (
+                        <span key={t} data-testid="related-shared-topic" className="kicker rounded-full border border-border px-2 py-0.5 text-muted-foreground"># {t}</span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
         )}

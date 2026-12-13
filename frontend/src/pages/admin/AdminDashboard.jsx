@@ -144,6 +144,12 @@ function Ingestion() {
     catch { toast.error("Could not start ingestion"); }
     finally { setBusy(false); setTimeout(() => qc.invalidateQueries({ queryKey: ["ingest-runs"] }), 3000); }
   };
+  const [imgBusy, setImgBusy] = useState(false);
+  const refreshImages = async () => {
+    setImgBusy(true);
+    try { const { data } = await api.post("/admin/images/refresh"); toast.success(data.message); qc.invalidateQueries(); }
+    catch { toast.error("Could not refresh images"); } finally { setImgBusy(false); }
+  };
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-border bg-card p-6">
@@ -158,6 +164,10 @@ function Ingestion() {
           <button onClick={run} disabled={busy} data-testid="admin-run-ingestion-button"
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60">
             {busy ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}Run ingestion now
+          </button>
+          <button onClick={refreshImages} disabled={imgBusy} data-testid="admin-refresh-images-button"
+            className="inline-flex items-center gap-2 rounded-lg border border-border px-5 py-2.5 text-sm font-semibold disabled:opacity-60">
+            <RefreshCw className={`h-4 w-4 ${imgBusy ? "animate-spin" : ""}`} />Re-pick smart images
           </button>
         </div>
       </div>
@@ -367,7 +377,10 @@ function Newsletter() {
         {(data || []).map((s) => (
           <div key={s.id} className="flex items-center justify-between bg-card p-4">
             <span className="font-mono text-sm">{s.email}</span>
-            <span className="font-mono text-xs text-muted-foreground">{timeAgo(s.created_at)}</span>
+            <span className="flex items-center gap-3">
+              <EmailBadge label="welcome" info={s.confirmation_email} testid={`subscriber-email-status-${s.id}`} />
+              <span className="font-mono text-xs text-muted-foreground">{timeAgo(s.created_at)}</span>
+            </span>
           </div>
         ))}
       </div>
@@ -392,10 +405,24 @@ function Messages() {
             <span className="ml-auto font-mono text-xs text-muted-foreground">{timeAgo(m.created_at)}</span>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{m.message}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <EmailBadge label="notified inbox" info={m.notification_email} testid={`message-notify-status-${m.id}`} />
+            <EmailBadge label="auto-reply" info={m.autoreply_email} testid={`message-autoreply-status-${m.id}`} />
+          </div>
           {m.status === "new" && <button onClick={() => read(m.id)} className="mt-3 text-xs font-medium text-primary">Mark as read</button>}
         </div>
       ))}
     </div>
+  );
+}
+
+function EmailBadge({ label, info, testid }) {
+  if (!info) return null;
+  const tone = info.status === "sent" ? "text-emerald-500 border-emerald-500/40" : info.status === "failed" ? "text-rose-500 border-rose-500/40" : "text-muted-foreground border-border";
+  return (
+    <span data-testid={testid} title={info.error || ""} className={`kicker rounded-full border px-2 py-0.5 ${tone}`}>
+      {label}: {info.status.replace(/_/g, " ")}
+    </span>
   );
 }
 

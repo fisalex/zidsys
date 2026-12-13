@@ -5,7 +5,8 @@ import os
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Depends, Response
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Depends, Response, BackgroundTasks
+from fastapi.responses import HTMLResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import logging
@@ -13,6 +14,7 @@ from pydantic import BaseModel, EmailStr, Field
 from typing import List, Optional
 from datetime import datetime, timezone
 import uuid
+import re
 
 from auth import (
     hash_password, verify_password, create_access_token,
@@ -21,6 +23,10 @@ from auth import (
 from seed_data import seed_content
 from ingest import run_ingestion
 from trends import recompute_trends
+from image_library import backfill_images
+from prerender import render as prerender_page
+import emailer
+from datetime import timedelta
 import asyncio
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -230,14 +236,39 @@ async def get_article(slug: str):
 
 
 @api.get("/articles/{slug}/related")
-async def related_articles(slug: str):
+async def related_articles(slug: str, limit: int = 6):
     art = await db.articles.find_one({"slug": slug}, PUBLIC_FIELDS)
     if not art:
         raise HTTPException(404, "Article not found")
-    related = await db.articles.find(
-        {"slug": {"$ne": slug}, "status": "published", "category_slug": art["category_slug"]},
-        PUBLIC_FIELDS).sort("published_at", -1).limit(3).to_list(3)
-    return related
+    topics = {t.lower() for t in art.get("topics") or []}
+    base = {"slug": {"$ne": slug}, "status": "published"}
+    picked = []
+    if topics:
+        regexes = [{"topics": {"$regex": f"^{re.escape(t)}$", "$options": "i"}} for t in topics]
+        cands = await db.articles.find({**base, "$or": regexes}, PUBLIC_FIELDS).sort("published_at", -1).limit(200).to_list(200)
+        for c in cands:
+            shared = [t for t in c.get("topics") or [] if t.lower() in topics]
+            c["shared_topics"] = shared
+            c["cross_category"] = c.get("category_slug") != art["category_slug"]
+        cands.sort(key=lambda c: (len(c["shared_topics"]), c["cross_category"], c.get("published_at") or ""), reverse=True)
+        picked = cands[:limit]
+    if len(picked) < limit:
+        seen = [slug] + [p["slug"] for p in picked]
+        fill = await db.articles.find(
+            {"slug": {"$nin": seen}, "status": "published", "category_slug": art["category_slug"]},
+            PUBLIC_FIELDS).sort("published_at", -1).limit(limit - len(picked)).to_list(limit)
+        for f in fill:
+            f["shared_topics"], f["cross_category"] = [], False
+        picked += fill
+    return picked
+
+
+@api.get("/prerender", response_class=HTMLResponse)
+async def prerender(path: str = "/"):
+    out = await prerender_page(db, path)
+    if not out:
+        raise HTTPException(404, "Route not prerendered")
+    return HTMLResponse(out[1], status_code=out[0])
 
 
 @api.get("/search")
@@ -248,28 +279,42 @@ async def search(q: str = "", category: Optional[str] = None,
 
 # ------------------- Public: forms -------------------
 @api.post("/newsletter")
-async def subscribe(inp: NewsletterInput):
+async def subscribe(inp: NewsletterInput, bg: BackgroundTasks):
     email = inp.email.lower()
     existing = await db.newsletter_subscribers.find_one({"email": email})
     if existing:
         return {"message": "You're already subscribed.", "already": True}
+    sid = str(uuid.uuid4())
     await db.newsletter_subscribers.insert_one({
-        "id": str(uuid.uuid4()), "email": email,
+        "id": sid, "email": email, "confirmation_email": {"status": "queued"},
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
-    return {"message": "Subscribed. Welcome to ZIDSYS.", "already": False}
+    subject, html = emailer.newsletter_welcome()
+    bg.add_task(emailer.deliver, db, "newsletter_subscribers", sid, "confirmation_email", email, subject, html)
+    return {"message": "Subscribed. Check your inbox for a welcome email.", "already": False}
 
 
 @api.post("/contact")
-async def contact(inp: ContactInput):
+async def contact(inp: ContactInput, bg: BackgroundTasks):
     if inp.company:  # honeypot filled -> bot
         return {"message": "Message received."}
-    await db.contact_messages.insert_one({
-        "id": str(uuid.uuid4()), "name": inp.name, "email": inp.email.lower(),
-        "reason": inp.reason, "message": inp.message, "status": "new",
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    })
-    return {"message": "Message sent. We'll get back to you soon."}
+    now = datetime.now(timezone.utc)
+    email = inp.email.lower()
+    recent = await db.contact_messages.count_documents(
+        {"email": email, "created_at": {"$gte": (now - timedelta(hours=1)).isoformat()}})
+    mid = str(uuid.uuid4())
+    msg = {"id": mid, "name": inp.name[:120], "email": email, "reason": inp.reason[:120],
+           "message": inp.message[:5000], "status": "new", "created_at": now.isoformat(),
+           "notification_email": {"status": "queued"},
+           "autoreply_email": {"status": "queued" if recent < 3 else "skipped_rate_limit"}}
+    await db.contact_messages.insert_one({**msg})
+    subject, html = emailer.contact_notification(msg)
+    bg.add_task(emailer.deliver, db, "contact_messages", mid, "notification_email",
+                os.environ["CONTACT_INBOX"], subject, html, email)
+    if recent < 3:
+        subject, html = emailer.contact_autoreply(inp.name)
+        bg.add_task(emailer.deliver, db, "contact_messages", mid, "autoreply_email", email, subject, html)
+    return {"message": "Message sent. A confirmation is on its way to your inbox."}
 
 
 # ------------------- Auth -------------------
@@ -518,6 +563,12 @@ async def admin_ingest_runs(admin=Depends(require_admin)):
     return await db.ingestion_runs.find({}, {"_id": 0}).sort("started_at", -1).limit(20).to_list(20)
 
 
+@api.post("/admin/images/refresh")
+async def admin_refresh_images(admin=Depends(require_admin)):
+    n = await backfill_images(db, only_defaults=False)
+    return {"message": f"Re-selected images for {n} auto-ingested articles", "count": n}
+
+
 @api.post("/admin/trends/recompute")
 async def admin_recompute_trends(admin=Depends(require_admin)):
     docs = await recompute_trends(db)
@@ -546,6 +597,9 @@ async def startup():
     await seed_admin(db)
     await seed_content(db)
     await recompute_trends(db)
+    n = await backfill_images(db)
+    if n:
+        logger.info("Smart images assigned to %d articles", n)
     if not scheduler.running:
         scheduler.add_job(run_ingestion, "interval", hours=6, args=[db, "scheduled"],
                           id="ingest", replace_existing=True, max_instances=1)

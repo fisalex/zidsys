@@ -17,6 +17,7 @@ import feedparser
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 from trends import recompute_trends
+from image_library import TAGS, smart_image
 
 logger = logging.getLogger("zidsys.ingest")
 
@@ -136,7 +137,8 @@ Return ONLY JSON with keys:
 - topics (array of 1-4 short Title Case tags)
 - tldr (one sentence)
 - what_happened, why_it_matters, the_science, what_comes_next, limitations (2-3 sentences each; accessible but technically credible)
-- reading_time (integer 2-8)"""
+- reading_time (integer 2-8)
+- image_tag (the single best-fitting visual theme from: {", ".join(TAGS)})"""
     chat = LlmChat(api_key=key, session_id=f"ingest-{_hash(title)[:10]}", system_message=system).with_model(MODEL_PROVIDER, MODEL_NAME)
     resp = await chat.send_message(UserMessage(text=prompt))
     data = _extract_json(resp if isinstance(resp, str) else str(resp))
@@ -199,6 +201,7 @@ async def _ingest_source(db, source, categories, cat_by_name, run):
             slug = f"{slug}-{h[:6]}"
 
         status = "published" if source.get("auto_publish") else "pending"
+        image_tag, image_url = await smart_image(db, cat["slug"], title, ai.get("topics"), ai.get("image_tag"))
         await db.articles.insert_one({
             "id": slug, "slug": slug, "title": title,
             "subtitle": ai.get("tldr", ""), "summary": ai.get("tldr", ""), "tldr": ai.get("tldr", ""),
@@ -209,7 +212,7 @@ async def _ingest_source(db, source, categories, cat_by_name, run):
             },
             "category_slug": cat["slug"], "category_name": cat["name"],
             "source_name": source["name"], "source_url": link,
-            "image_url": source.get("default_image", "https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1600&q=80"),
+            "image_url": image_url, "image_tag": image_tag,
             "authors": [], "topics": ai.get("topics", []),
             "published_at": pub, "discovered_at": now_iso, "reading_time": ai.get("reading_time", 4),
             "relevance_score": 70, "scientific_importance": 60, "novelty_score": 55, "trend_score": 50,
